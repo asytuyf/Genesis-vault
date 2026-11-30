@@ -94,6 +94,37 @@ export default function StudyPage() {
     }
   };
 
+  // The video stays hidden until YouTube reports it playing, and a moment
+  // after, so its loading screen (play, skip and title overlays) never shows.
+  // Holds which video has been revealed, so a newly chosen one starts hidden.
+  const videoKey = playlistId || videoId;
+  const [shownVideo, setShownVideo] = useState("");
+  const videoShown = shownVideo === videoKey;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onMessage = (e: MessageEvent) => {
+      if (!/^https:\/\/([a-z0-9-]+\.)*youtube(-nocookie)?\.com$/.test(e.origin)) return;
+      let data: { event?: string; info?: number | { playerState?: number } } | undefined;
+      try { data = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
+      const info = data?.info;
+      const playing =
+        (data?.event === "onStateChange" && info === 1) ||
+        (data?.event === "infoDelivery" && typeof info === "object" && info?.playerState === 1);
+      if (playing && !timer) timer = setTimeout(() => setShownVideo(videoKey), 1200);
+    };
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      if (timer) clearTimeout(timer);
+    };
+  }, [videoKey]);
+
+  // Asks the player to send its state back to this page.
+  const listenToPlayer = () => {
+    iframeRef.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "bg" }), "*");
+    sendYouTubeCommand("addEventListener", ["onStateChange"]);
+  };
+
   // Handle volume changes
   const handleVolumeChange = (newVolume: number) => {
     setVolume(newVolume);
@@ -623,13 +654,15 @@ export default function StudyPage() {
   return (
     <main className="relative min-h-screen bg-[#0d0d0d] text-[#f4f4f5] font-mono overflow-hidden">
       {/* HAZARD BARS */}
-      {/* Grey rather than purple: Safari colours its own bars from these. */}
-      <div className="fixed inset-x-0 top-0 h-[28px] bg-zinc-600 z-[150] flex items-center overflow-hidden border-b-2 border-black">
+      {/* Safari 26 tints its own bars from the background-color of fixed
+          elements at the screen edges. The purple is painted as a
+          background-image instead, so Safari reads the page's near-black. */}
+      <div style={{ backgroundImage: "linear-gradient(#a855f7, #a855f7)" }} className="fixed inset-x-0 top-0 h-[28px] bg-[#0d0d0d] z-[150] flex items-center overflow-hidden border-b-2 border-black">
         <motion.div animate={{ x: [0, -1000] }} transition={{ repeat: Infinity, duration: 20, ease: "linear" }} className="flex whitespace-nowrap text-[12px] font-black text-black tracking-[2em]">
           {[...Array(10)].map((_, i) => <span key={i}>UNDER CONSTRUCTION // MEN AT WORK //</span>)}
         </motion.div>
       </div>
-      <div className="fixed inset-x-0 bottom-0 h-[28px] bg-zinc-600 z-[150] flex items-center overflow-hidden border-t-2 border-black">
+      <div style={{ backgroundImage: "linear-gradient(#a855f7, #a855f7)" }} className="fixed inset-x-0 bottom-0 h-[28px] bg-[#0d0d0d] z-[150] flex items-center overflow-hidden border-t-2 border-black">
         <motion.div animate={{ x: [-1000, 0] }} transition={{ repeat: Infinity, duration: 20, ease: "linear" }} className="flex whitespace-nowrap text-[12px] font-black text-black tracking-[2em]">
           {[...Array(10)].map((_, i) => <span key={i}>UNDER CONSTRUCTION // MEN AT WORK //</span>)}
         </motion.div>
@@ -651,6 +684,7 @@ export default function StudyPage() {
               }
               title="Background Video"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; autoplay"
+              onLoad={listenToPlayer}
               className="absolute left-1/2 top-1/2 pointer-events-none"
               style={{
                 border: "none",
@@ -660,9 +694,79 @@ export default function StudyPage() {
               }}
             />
           </div>
-          {/* Dimmed, in its own colours, so the timer reads on top. */}
-          <div className="absolute inset-0 bg-black/55" />
+          {/* Covers the player until it is playing (see videoShown). A cover
+              rather than hiding the iframe, which Safari would pause. */}
+          <div
+            className={`absolute inset-0 bg-[#0d0d0d] transition-opacity duration-1000 ${videoShown ? "opacity-0" : "opacity-100"}`}
+          />
+          {/* Purple overlay */}
+          <div className="absolute inset-0 bg-purple-950/70 mix-blend-multiply" />
           <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/50" />
+
+          {/* Psychedelic starburst overlay - diffraction glasses effect */}
+          <div className="absolute inset-0 pointer-events-none overflow-hidden">
+            {/* Rainbow gradient definition */}
+            <svg className="absolute w-0 h-0">
+              <defs>
+                <linearGradient id="rainbow-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#ff00ff" />
+                  <stop offset="25%" stopColor="#00ffff" />
+                  <stop offset="50%" stopColor="#ffff00" />
+                  <stop offset="75%" stopColor="#ff00ff" />
+                  <stop offset="100%" stopColor="#00ffff" />
+                </linearGradient>
+              </defs>
+            </svg>
+            {stars.map((star) => {
+              // Stars intensify as progress increases (time running out)
+              const intensity = isRunning ? 0.2 + (progress / 100) * 0.8 : 0.3;
+              const starScale = 1 + (progress / 100) * 0.5;
+              const glowAmount = progress / 100 * 20;
+
+              return (
+                <motion.div
+                  key={star.id}
+                  className="absolute -translate-x-1/2 -translate-y-1/2"
+                  style={{
+                    left: `${star.x}%`,
+                    top: `${star.y}%`,
+                    width: star.size * starScale,
+                    height: star.size * starScale,
+                    filter: `drop-shadow(0 0 ${glowAmount}px rgba(255, 100, 255, ${intensity}))`,
+                  }}
+                  animate={{
+                    opacity: [intensity * 0.5, intensity, intensity * 0.5],
+                    scale: [0.9, 1.1, 0.9],
+                    rotate: [0, 360],
+                  }}
+                  transition={{
+                    opacity: { duration: 6 - (progress / 100) * 3, delay: star.id * 0.1, repeat: Infinity, ease: "easeInOut" },
+                    scale: { duration: 6 - (progress / 100) * 3, delay: star.id * 0.1, repeat: Infinity, ease: "easeInOut" },
+                    rotate: { duration: 18 - (progress / 100) * 10, repeat: Infinity, ease: "linear" },
+                  }}
+                >
+                  <svg viewBox="0 0 100 100" className="w-full h-full" style={{ filter: `hue-rotate(${star.hue + progress * 2}deg) saturate(${1 + progress / 50})` }}>
+                    {/* 6-point star - pre-calculated coordinates */}
+                    <line x1="50" y1="50" x2="98" y2="50" stroke="url(#rainbow-grad)" strokeWidth={2.5 + progress / 40} strokeLinecap="round" opacity={0.5 + intensity * 0.5} />
+                    <line x1="50" y1="50" x2="74" y2="8" stroke="url(#rainbow-grad)" strokeWidth={2.5 + progress / 40} strokeLinecap="round" opacity={0.5 + intensity * 0.5} />
+                    <line x1="50" y1="50" x2="26" y2="8" stroke="url(#rainbow-grad)" strokeWidth={2.5 + progress / 40} strokeLinecap="round" opacity={0.5 + intensity * 0.5} />
+                    <line x1="50" y1="50" x2="2" y2="50" stroke="url(#rainbow-grad)" strokeWidth={2.5 + progress / 40} strokeLinecap="round" opacity={0.5 + intensity * 0.5} />
+                    <line x1="50" y1="50" x2="26" y2="92" stroke="url(#rainbow-grad)" strokeWidth={2.5 + progress / 40} strokeLinecap="round" opacity={0.5 + intensity * 0.5} />
+                    <line x1="50" y1="50" x2="74" y2="92" stroke="url(#rainbow-grad)" strokeWidth={2.5 + progress / 40} strokeLinecap="round" opacity={0.5 + intensity * 0.5} />
+                    {/* Secondary rays */}
+                    <line x1="50" y1="50" x2="78" y2="27" stroke="url(#rainbow-grad)" strokeWidth={1.5 + progress / 60} strokeLinecap="round" opacity={0.3 + intensity * 0.4} />
+                    <line x1="50" y1="50" x2="50" y2="2" stroke="url(#rainbow-grad)" strokeWidth={1.5 + progress / 60} strokeLinecap="round" opacity={0.3 + intensity * 0.4} />
+                    <line x1="50" y1="50" x2="22" y2="27" stroke="url(#rainbow-grad)" strokeWidth={1.5 + progress / 60} strokeLinecap="round" opacity={0.3 + intensity * 0.4} />
+                    <line x1="50" y1="50" x2="22" y2="73" stroke="url(#rainbow-grad)" strokeWidth={1.5 + progress / 60} strokeLinecap="round" opacity={0.3 + intensity * 0.4} />
+                    <line x1="50" y1="50" x2="50" y2="98" stroke="url(#rainbow-grad)" strokeWidth={1.5 + progress / 60} strokeLinecap="round" opacity={0.3 + intensity * 0.4} />
+                    <line x1="50" y1="50" x2="78" y2="73" stroke="url(#rainbow-grad)" strokeWidth={1.5 + progress / 60} strokeLinecap="round" opacity={0.3 + intensity * 0.4} />
+                    <circle cx="50" cy="50" r={5 + progress / 20} fill="white" opacity={0.7 + intensity * 0.3} />
+                    <circle cx="50" cy="50" r={10 + progress / 10} fill="white" opacity={0.1 + intensity * 0.2} />
+                  </svg>
+                </motion.div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -1335,7 +1439,7 @@ export default function StudyPage() {
                     type="number"
                     value={breakDuration}
                     onChange={(e) => setBreakDuration(Math.max(1, parseInt(e.target.value) || 5))}
-                    className="w-full bg-black border border-zinc-800 px-4 py-3 text-lg text-purple-300 font-bold outline-none focus:border-purple-300 text-center"
+                    className="w-full bg-black border border-zinc-800 px-4 py-3 text-lg text-purple-400 font-bold outline-none focus:border-purple-500 text-center"
                   />
                 </div>
               </div>
@@ -1371,7 +1475,7 @@ export default function StudyPage() {
       <div className="relative z-10 min-h-screen flex flex-col items-center justify-center px-6 py-20">
 
         {/* MODE INDICATOR */}
-        <div className={`mb-6 px-4 py-2 border backdrop-blur-sm ${mode === "work" ? "border-purple-500/30 text-purple-400" : "border-purple-300/30 text-purple-300"
+        <div className={`mb-6 px-4 py-2 border backdrop-blur-sm ${mode === "work" ? "border-purple-500/30 text-purple-400" : "border-purple-500/30 text-purple-400"
           }`}>
           <span className="text-[10px] font-black uppercase tracking-[0.3em]">
             {mode === "work" ? "Study Mode" : "Break Time"}
@@ -1383,7 +1487,7 @@ export default function StudyPage() {
           <motion.div
             animate={isRunning ? { opacity: [1, 0.7, 1] } : { opacity: 1 }}
             transition={isRunning ? { repeat: Infinity, duration: 2 } : {}}
-            className={`relative text-[80px] md:text-[140px] font-black tracking-tighter leading-none ${mode === "work" ? "text-white" : "text-purple-300"
+            className={`relative text-[80px] md:text-[140px] font-black tracking-tighter leading-none ${mode === "work" ? "text-white" : "text-purple-400"
               }`}
             style={{
               textShadow: `0 0 ${40 + progress * 0.6}px rgba(168, 85, 247, ${0.3 + progress * 0.007})`
@@ -1401,7 +1505,7 @@ export default function StudyPage() {
             whileTap={{ scale: 0.95 }}
             className={`flex items-center justify-center w-16 h-16 border-2 backdrop-blur-sm transition-all ${mode === "work"
               ? "border-purple-500 text-purple-400 hover:bg-purple-500/20"
-              : "border-purple-300 text-purple-300 hover:bg-purple-300/15"
+              : "border-purple-500 text-purple-400 hover:bg-purple-500/20"
               }`}
           >
             {isRunning ? <Pause size={28} /> : <Play size={28} className="ml-1" />}
@@ -1425,7 +1529,7 @@ export default function StudyPage() {
               whileTap={{ scale: 0.95 }}
               title="Skip the break"
               aria-label="Skip the break"
-              className="flex items-center justify-center gap-1.5 h-12 px-4 border border-purple-300/40 text-purple-300 hover:bg-purple-300/10 text-[10px] font-black uppercase tracking-wider transition-all backdrop-blur-sm"
+              className="flex items-center justify-center gap-1.5 h-12 px-4 border border-purple-500/50 text-purple-400 hover:bg-purple-500/20 text-[10px] font-black uppercase tracking-wider transition-all backdrop-blur-sm"
             >
               <SkipForward size={16} /> Skip
             </motion.button>
