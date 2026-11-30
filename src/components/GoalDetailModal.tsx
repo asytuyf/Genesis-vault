@@ -14,7 +14,7 @@ import {
   type Goal, type GoalOp, type GoalPatch, type SubGoal,
   formatCountdown, formatClock, formatDuration, formatTimeLeft, hoursFromNow,
   subClearsAt, timerRemaining, timerRunning, timerFinished, toggleSubDone, lateText,
-  formatSlot, linkLabel, parseLinks, remindText, shortLink, slotState, subLinks, subTime, withSubLinks,
+  formatSlot, linkLabel, parseLinks, remindAt, remindText, shortLink, slotState, subLinks, subTime, withSubLinks,
 } from "@/lib/goals";
 import { requestNotifPermission } from "@/lib/notify";
 import { isPageKey, isSaveCombo } from "@/lib/keys";
@@ -170,7 +170,16 @@ const SubgoalItem = ({
     delete next.slot;
     if (when?.slot) next.slot = when.slot;
     else if (when?.at) next.deadline = when.at;
-    onChange(next);
+    onChange(armed(next));
+  };
+
+  /** Notes that the reminder was just set up, so a moment already past is not sent. */
+  const armed = (next: SubGoal): SubGoal => {
+    if (next.remind === undefined) {
+      delete next.remindSince;
+      return next;
+    }
+    return { ...next, remindSince: new Date().toISOString() };
   };
 
   const hoursText = (minutes?: number) => (typeof minutes === "number" ? String(+(minutes / 60).toFixed(2)) : "");
@@ -190,7 +199,7 @@ const SubgoalItem = ({
       return;
     }
     setRemindDraft(hoursText(draftMinutes));
-    if (draftMinutes !== sg.remind) onChange({ ...sg, remind: draftMinutes });
+    if (draftMinutes !== sg.remind) onChange(armed({ ...sg, remind: draftMinutes }));
   };
 
   /** On uses the hours in the box (an hour when it is empty); off keeps them there for next time. */
@@ -198,12 +207,12 @@ const SubgoalItem = ({
     if (sg.remind === undefined) {
       const minutes = draftMinutes ?? 60;
       setRemindDraft(hoursText(minutes));
-      onChange({ ...sg, remind: minutes });
+      onChange(armed({ ...sg, remind: minutes }));
       return;
     }
     const next = { ...sg };
     delete next.remind;
-    onChange(next);
+    onChange(armed(next));
   };
 
   // The options open with an empty link box, not what was typed in it last time.
@@ -556,7 +565,9 @@ const SubgoalItem = ({
                       ? "Type a number of hours, like 1, 0.5 or 0.25."
                       : !time
                         ? `${remindText(draftMinutes)}. Pick a time above, so it knows when.`
-                        : `${remindText(draftMinutes)}: ${fmtDateTime(new Date(new Date(time).getTime() - draftMinutes * 60000).toISOString())}.`}
+                        : remindAt(time, draftMinutes).passed
+                          ? `${remindText(draftMinutes)} has already passed, so this one stays quiet.`
+                          : `${remindText(draftMinutes)}: ${fmtDateTime(new Date(remindAt(time, draftMinutes).at).toISOString())}.`}
                   </p>
                 )}
               </div>

@@ -46,6 +46,12 @@ export interface SubGoal {
    */
   remind?: number;
   /**
+   * When the reminder or the to-do's time was last set up (ISO). A reminder
+   * whose moment was already past by then is never sent, so switching one on
+   * for a to-do starting soon does not go off in your hand.
+   */
+  remindSince?: string;
+  /**
    * Where the work happens: docs, a repo, app links. Kept from anyone without
    * the admin key. Read them with subLinks, which also picks up `link`.
    */
@@ -404,6 +410,12 @@ export const remindText = (minutes: number): string => {
   const hours = h ? `${h} hour${h === 1 ? "" : "s"}` : "";
   const mins = m ? `${m} minute${m === 1 ? "" : "s"}` : "";
   return `${[hours, mins].filter(Boolean).join(" ")} before`;
+};
+
+/** When a reminder `minutes` before `time` goes off (epoch ms), and whether that has passed. */
+export const remindAt = (time: string, minutes: number, now: number = Date.now()) => {
+  const at = new Date(time).getTime() - minutes * 60000;
+  return { at, passed: at <= now };
 };
 
 /** Before the slot, inside it, or past it. */

@@ -79,6 +79,10 @@ export function allReminders(goals: Goal[], timeZone?: string): Reminder[] {
       if (sg.completed || typeof offset !== "number" || !(offset >= 0) || !at) continue;
       const dueAt = deadlineToEpoch(at, timeZone);
       if (!Number.isFinite(dueAt)) continue;
+      const fireAt = dueAt - offset * 60000;
+      // Already past when it was set up: nothing to send.
+      const since = sg.remindSince ? Date.parse(sg.remindSince) : NaN;
+      if (fireAt < since) continue;
       out.push({
         key: reminderKey(g.id, sg.id, at, offset),
         goalId: g.id,
@@ -87,7 +91,7 @@ export function allReminders(goals: Goal[], timeZone?: string): Reminder[] {
         sub: sg.text,
         offset,
         dueAt,
-        fireAt: dueAt - offset * 60000,
+        fireAt,
       });
     }
   }
