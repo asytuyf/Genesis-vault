@@ -7,12 +7,14 @@
 //
 // DateTimeInput drops in where an <input type="date" | "time" |
 // "datetime-local"> was: the value comes and goes in the same text form.
-// TimeSlotInput picks a day and a from–until time in one go.
+// TimeSlotInput picks a day and a from–until time in one go. WhenInput is
+// the same with the until left optional: a day and a time on its own, or a
+// time slot when an end is picked too.
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { type SubSlot, makeSlot } from "@/lib/goals";
 
 type Kind = "date" | "time" | "datetime-local";
@@ -145,6 +147,62 @@ export function DateTimeInput({
   );
 }
 
+/** A to-do's time: one moment, or a slot when it has an end. */
+export interface When {
+  /** datetime-local string, when there is no end. */
+  at?: string;
+  slot?: SubSlot;
+}
+
+interface WhenInputProps {
+  value: When;
+  /** The new time, or null when it is cleared. */
+  onChange: (when: When | null) => void;
+  className?: string;
+  "aria-label"?: string;
+  accent?: Accent;
+}
+
+/**
+ * A day and a start time, with an optional end. Without an end it is a
+ * moment ("start this at 14:00"); with one, a time slot.
+ */
+export function WhenInput({ value, onChange, className = "", "aria-label": ariaLabel, accent = "emerald" }: WhenInputProps) {
+  const [open, setOpen] = useState(false);
+  const start = value.slot?.start ?? value.at ?? "";
+  const day = start.slice(0, 10);
+  const from = start.slice(11, 16);
+  const to = value.slot?.end.slice(11, 16) ?? "";
+
+  return (
+    <>
+      <Trigger className={className} ariaLabel={ariaLabel} onOpen={() => setOpen(true)} placeholder="Pick a day and time">
+        {value.slot ? slotText(day, from, to) : value.at ? label("datetime-local", value.at) : ""}
+      </Trigger>
+      <Sheet open={open} onClose={() => setOpen(false)}>
+        <PickerBody
+          kind="when"
+          title={ariaLabel ?? "When"}
+          start={{ day, from, to }}
+          required={false}
+          colours={ACCENT[accent]}
+          onDone={(r) => {
+            setOpen(false);
+            const d = r.day || isoDay(new Date());
+            const f = r.from || DEFAULT_TIME;
+            onChange(r.to ? { slot: makeSlot(d, f, r.to) } : { at: `${d}T${f}` });
+          }}
+          onClear={() => {
+            setOpen(false);
+            if (value.at || value.slot) onChange(null);
+          }}
+          onClose={() => setOpen(false)}
+        />
+      </Sheet>
+    </>
+  );
+}
+
 interface TimeSlotInputProps {
   value?: SubSlot;
   /** The new slot, or null when it is cleared. */
@@ -253,7 +311,7 @@ function PickerBody({
   onClear,
   onClose,
 }: {
-  kind: Kind | "slot";
+  kind: Kind | "slot" | "when";
   title: string;
   start: Result;
   required: boolean;
@@ -271,12 +329,25 @@ function PickerBody({
 
   const withDate = kind !== "time";
   const withTime = kind !== "date";
+  /** From and until tabs: both needed for a slot, the until optional for "when". */
+  const twoEnds = kind === "slot" || kind === "when";
   const slot = kind === "slot";
 
-  const summary = slot ? slotText(day, from, to) : label(kind, kind === "date" ? day : kind === "time" ? from : day || from ? `${day || today}T${from || DEFAULT_TIME}` : "");
+  const moment = (k: Kind) =>
+    label(k, k === "date" ? day : k === "time" ? from : day || from ? `${day || today}T${from || DEFAULT_TIME}` : "");
+  const summary = kind === "slot" ? slotText(day, from, to) : kind === "when" ? (to ? slotText(day, from || DEFAULT_TIME, to) : moment("datetime-local")) : moment(kind);
   // A slot needs both ends, and they cannot be the same time.
-  const problem = slot && (from || to) ? (!from ? "Pick when it starts." : !to ? "Pick when it ends." : from === to ? "It has to end after it starts." : "") : "";
-  const canFinish = slot ? !!from && !!to && from !== to : !(required && !day && !from);
+  const problem =
+    slot && (from || to)
+      ? !from ? "Pick when it starts." : !to ? "Pick when it ends." : from === to ? "It has to end after it starts." : ""
+      : kind === "when" && to && (from || DEFAULT_TIME) === to
+        ? "It has to end after it starts."
+        : "";
+  const canFinish = slot
+    ? !!from && !!to && from !== to
+    : kind === "when"
+      ? (!!day || !!from) && !problem
+      : !(required && !day && !from);
 
   const finish = () => {
     if (canFinish) onDone({ day, from, to });
@@ -301,10 +372,10 @@ function PickerBody({
   }, [canFinish, day, from, to, onClose, onDone]);
 
   const setTime = (t: string) => {
-    if (!slot || editing === "from") setFrom(t);
+    if (!twoEnds || editing === "from") setFrom(t);
     else setTo(t);
   };
-  const current = !slot || editing === "from" ? from : to;
+  const current = !twoEnds || editing === "from" ? from : to;
 
   return (
     <div className="space-y-4" role="dialog" aria-label={title}>
@@ -317,19 +388,37 @@ function PickerBody({
 
       {withTime && (
         <div>
-          {slot && (
+          {twoEnds && (
             <div className="grid grid-cols-2 gap-2 mb-3">
               {(["from", "to"] as const).map((end) => (
-                <button
-                  key={end}
-                  type="button"
-                  onClick={() => setEditing(end)}
-                  aria-pressed={editing === end}
-                  className={`py-2 border text-left px-3 transition-colors ${editing === end ? colours.tab : "border-zinc-800 text-zinc-500"}`}
-                >
-                  <span className="block text-[9px] font-black uppercase tracking-wider opacity-80">{end === "from" ? "From" : "Until"}</span>
-                  <span className="block text-base font-black">{(end === "from" ? from : to) || "--:--"}</span>
-                </button>
+                <div key={end} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(end)}
+                    aria-pressed={editing === end}
+                    className={`w-full py-2 border text-left px-3 transition-colors ${editing === end ? colours.tab : "border-zinc-800 text-zinc-500"}`}
+                  >
+                    <span className="block text-[9px] font-black uppercase tracking-wider opacity-80">
+                      {end === "from" ? (slot ? "From" : "Start") : slot ? "Until" : "Until · optional"}
+                    </span>
+                    <span className="block text-base font-black">{(end === "from" ? from : to) || "--:--"}</span>
+                  </button>
+                  {/* An end can be taken off again, back to a single time. */}
+                  {!slot && end === "to" && to && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTo("");
+                        setEditing("from");
+                      }}
+                      aria-label="No end time"
+                      title="No end time"
+                      className="absolute top-1 right-1 h-7 w-7 grid place-items-center text-zinc-500 hover:text-zinc-200"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -337,7 +426,8 @@ function PickerBody({
             value={current}
             colours={colours}
             onPick={setTime}
-            // Starting time done: the next taps set the end.
+            // Starting time done: the next taps set the end. With the end
+            // optional the start stays picked, so Done can follow straight on.
             onMinute={() => slot && editing === "from" && setEditing("to")}
           />
         </div>

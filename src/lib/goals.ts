@@ -40,6 +40,12 @@ export interface SubGoal {
   /** When it is planned to be worked on. */
   slot?: SubSlot;
   /**
+   * A reminder this many minutes before its time (the slot's start, or the
+   * due time); 0 is at that moment. None without it: only the to-dos that
+   * matter remind you.
+   */
+  remind?: number;
+  /**
    * Where the work happens: docs, a repo, app links. Kept from anyone without
    * the admin key. Read them with subLinks, which also picks up `link`.
    */
@@ -385,6 +391,17 @@ export const makeSlot = (day: string, from: string, to: string): SubSlot => {
   const next = new Date(`${day}T00:00`);
   next.setDate(next.getDate() + 1);
   return { start: `${day}T${from}`, end: `${localDay(next)}T${to}` };
+};
+
+/** The moment a to-do is set for: its slot's start, or its due time. */
+export const subTime = (sg: SubGoal): string | undefined => sg.slot?.start ?? sg.deadline;
+
+/** "1h", "30m", "1h 30m" or "at the time", for a reminder of `minutes` before. */
+export const remindText = (minutes: number): string => {
+  if (minutes <= 0) return "at the time";
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return `${h ? `${h}h` : ""}${h && m ? " " : ""}${m ? `${m}m` : ""} before`;
 };
 
 /** Before the slot, inside it, or past it. */

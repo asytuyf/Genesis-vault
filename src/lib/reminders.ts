@@ -1,11 +1,12 @@
-// Deadline reminders for sub-tasks, shared by the server (push) and the
-// browser (the fallback that runs while the page is open).
+// To-do reminders, shared by the server (push) and the browser (the fallback
+// that runs while the page is open).
 //
-// A reminder belongs to one sub-task deadline and one lead time. Its key holds
-// the deadline itself, so moving a deadline arms fresh reminders instead of
-// being swallowed by ones already sent for the old time.
+// Only a to-do given a reminder of its own sends one: so many minutes before
+// its time (its slot's start, or its due time). Its key holds that time, so
+// moving the time arms a fresh reminder instead of being swallowed by the one
+// already sent for the old time.
 
-import { reminderSettings, type Goal } from "@/lib/goals";
+import { subTime, type Goal } from "@/lib/goals";
 
 /** Past its moment, a reminder is still worth sending for this long after the deadline. */
 const LATE_GRACE_MS = 60 * 60 * 1000;
@@ -18,7 +19,7 @@ export interface Reminder {
   goal: string;
   /** The sub-task's text. */
   sub: string;
-  /** Minutes before the deadline. */
+  /** Minutes before the to-do's time. */
   offset: number;
   dueAt: number;
   fireAt: number;
@@ -67,29 +68,27 @@ export function deadlineToEpoch(deadline: string, timeZone?: string): number {
 
 // --- What is due ------------------------------------------------------------
 
-/** Every reminder the goals ask for, sent or not. */
+/** Every reminder the to-dos ask for, sent or not. */
 export function allReminders(goals: Goal[], timeZone?: string): Reminder[] {
   const out: Reminder[] = [];
   for (const g of goals) {
     if (g.completed) continue;
-    const settings = reminderSettings(g);
-    if (!settings.enabled) continue;
     for (const sg of g.subgoals ?? []) {
-      if (sg.completed || !sg.deadline) continue;
-      const dueAt = deadlineToEpoch(sg.deadline, timeZone);
+      const offset = sg.remind;
+      const at = subTime(sg);
+      if (sg.completed || typeof offset !== "number" || !(offset >= 0) || !at) continue;
+      const dueAt = deadlineToEpoch(at, timeZone);
       if (!Number.isFinite(dueAt)) continue;
-      for (const offset of settings.offsets) {
-        out.push({
-          key: reminderKey(g.id, sg.id, sg.deadline, offset),
-          goalId: g.id,
-          subId: sg.id,
-          goal: g.task,
-          sub: sg.text,
-          offset,
-          dueAt,
-          fireAt: dueAt - offset * 60000,
-        });
-      }
+      out.push({
+        key: reminderKey(g.id, sg.id, at, offset),
+        goalId: g.id,
+        subId: sg.id,
+        goal: g.task,
+        sub: sg.text,
+        offset,
+        dueAt,
+        fireAt: dueAt - offset * 60000,
+      });
     }
   }
   return out;
@@ -149,10 +148,10 @@ export interface ReminderMessage {
   url: string;
 }
 
-/** The notification for a reminder: the goal is the title, the sub-task and time the body. */
+/** The notification for a reminder: the goal is the title, the to-do and time the body. */
 export function reminderMessage(r: Reminder, now: number): ReminderMessage {
   const left = r.dueAt - now;
-  const when = left > 60000 ? `due in ${span(left)}` : left > -60000 ? "due now" : `overdue by ${span(left)}`;
+  const when = left > 60000 ? `in ${span(left)}` : left > -60000 ? "now" : `${span(left)} ago`;
   return {
     title: r.goal,
     body: `${r.sub} · ${when}`,

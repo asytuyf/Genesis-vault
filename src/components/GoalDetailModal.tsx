@@ -8,20 +8,20 @@ import { AutoGrowText } from "@/components/AutoGrowText";
 import {
   X, Tag, Clock, Activity, Timer, AlertTriangle, Pencil, Check,
   SlidersHorizontal, Play, Pause, RotateCcw, Hourglass,
-  CalendarClock, Trash2, Lock, Eye, CheckCheck, Hammer, Snail, ArrowRightLeft, ExternalLink, Link2,
+  CalendarClock, Trash2, Lock, Eye, CheckCheck, Hammer, Snail, ArrowRightLeft, ExternalLink, Link2, Bell,
 } from "lucide-react";
 import {
   type Goal, type GoalOp, type GoalPatch, type SubGoal,
   formatCountdown, formatClock, formatDuration, formatTimeLeft, hoursFromNow,
   subClearsAt, timerRemaining, timerRunning, timerFinished, toggleSubDone, lateText,
-  formatSlot, linkLabel, parseLinks, shortLink, slotState, subLinks, withSubLinks,
+  formatSlot, linkLabel, parseLinks, remindText, shortLink, slotState, subLinks, subTime, withSubLinks,
 } from "@/lib/goals";
 import { requestNotifPermission } from "@/lib/notify";
 import { isPageKey, isSaveCombo } from "@/lib/keys";
 import { LinkifiedText } from "@/components/LinkifiedText";
 import type { SyncState } from "@/lib/useGoalSync";
-import { DeviceReminders, GoalReminders } from "@/components/ReminderSettings";
-import { DateTimeInput, TimeSlotInput } from "@/components/DateTimeInput";
+import { DeviceReminders } from "@/components/ReminderSettings";
+import { DateTimeInput, WhenInput, type When } from "@/components/DateTimeInput";
 
 // --- shared bits ------------------------------------------------------------
 
@@ -83,12 +83,10 @@ interface SubgoalItemProps {
   onToggleExpanded: () => void;
   onChange: (next: SubGoal) => void;
   onRemove: () => void;
-  /** Opens the list of goals to send this to-do to; absent with no other goal. */
-  onMoveRequest?: () => void;
 }
 
 const SubgoalItem = ({
-  sg, isAdmin, expanded, onToggleExpanded, onChange, onRemove, onMoveRequest,
+  sg, isAdmin, expanded, onToggleExpanded, onChange, onRemove,
 }: SubgoalItemProps) => {
   const { handle, setNodeRef, style, isDragging, enabled: canDrag } = useSortableItem(sg.id);
   const [editing, setEditing] = useState(false);
@@ -101,6 +99,8 @@ const SubgoalItem = ({
   const [showLinks, setShowLinks] = useState(false);
   /** How many tabs the browser stopped on the last "Open all". */
   const [blockedTabs, setBlockedTabs] = useState(0);
+  /** The reminder box, in hours: "" is no reminder. */
+  const [remindDraft, setRemindDraft] = useState("");
 
   const running = timerRunning(sg.timer);
   const finished = timerFinished(sg.timer);
@@ -108,6 +108,8 @@ const SubgoalItem = ({
   const cd = sg.deadline ? formatCountdown(sg.deadline) : null;
   const slotNow = sg.slot ? slotState(sg.slot) : null;
   const links = subLinks(sg);
+  const time = subTime(sg);
+  const reminding = typeof sg.remind === "number" && !!time && !sg.completed;
   const isActive = !!sg.active && !sg.completed;
 
   const commitText = () => {
@@ -160,10 +162,43 @@ const SubgoalItem = ({
     onChange(next);
   };
 
-  const setDeadline = (value: string) => {
+  // One time for the to-do: a moment, or a slot when it has an end. Picking
+  // one replaces the other.
+  const setWhen = (when: When | null) => {
     const next = { ...sg };
-    if (value) next.deadline = value;
-    else delete next.deadline;
+    delete next.deadline;
+    delete next.slot;
+    if (when?.slot) next.slot = when.slot;
+    else if (when?.at) next.deadline = when.at;
+    onChange(next);
+  };
+
+  const hoursText = (minutes?: number) => (typeof minutes === "number" ? String(+(minutes / 60).toFixed(2)) : "");
+
+  // Typed in hours ("1", "0.5", "2,5"); empty turns the reminder off.
+  const commitRemind = () => {
+    const text = remindDraft.trim().replace(",", ".");
+    if (!text) {
+      if (sg.remind === undefined) return;
+      const next = { ...sg };
+      delete next.remind;
+      onChange(next);
+      return;
+    }
+    const hours = Number(text);
+    if (!(hours >= 0) || hours > 24 * 30) {
+      setRemindDraft(hoursText(sg.remind));
+      return;
+    }
+    const minutes = Math.round(hours * 60);
+    setRemindDraft(hoursText(minutes));
+    if (minutes !== sg.remind) onChange({ ...sg, remind: minutes });
+  };
+
+  const clearRemind = () => {
+    setRemindDraft("");
+    const next = { ...sg };
+    delete next.remind;
     onChange(next);
   };
 
@@ -172,14 +207,9 @@ const SubgoalItem = ({
     if (!expanded) {
       setLinkDraft("");
       setLinkBad(false);
+      setRemindDraft(hoursText(sg.remind));
     }
     onToggleExpanded();
-  };
-
-  const clearSlot = () => {
-    const next = { ...sg };
-    delete next.slot;
-    onChange(next);
   };
 
   // Adds what is in the link box: one link, or several pasted together. Only
@@ -310,6 +340,7 @@ const SubgoalItem = ({
                 >
                   <Clock size={9} />
                   {formatSlot(sg.slot)}
+                  {reminding && <Bell size={9} aria-label="Reminder set" />}
                 </span>
               )}
               {sg.timer && (
@@ -345,6 +376,7 @@ const SubgoalItem = ({
                 >
                   {cd.overdue ? <Snail size={9} /> : <CalendarClock size={9} />}
                   {cd.overdue ? lateText(cd) : cd.text}
+                  {reminding && !sg.slot && <Bell size={9} aria-label="Reminder set" />}
                 </span>
               )}
             </div>
@@ -432,7 +464,7 @@ const SubgoalItem = ({
             </button>
             <button
               onClick={toggleOptions}
-              title="Timer, due date, time slot, links"
+              title="Time, reminder, timer, links"
               aria-label="To-do options"
               aria-expanded={expanded}
               className={`h-9 w-8 grid place-items-center transition-colors ${expanded ? "text-emerald-400" : "text-zinc-700 hover:text-zinc-300"}`}
@@ -458,6 +490,58 @@ const SubgoalItem = ({
                 drags it; the options give both back, or a field here could not be
                 pasted into on an iPhone. */}
             <div className="border-t border-zinc-800/80 px-3 py-3 space-y-4 bg-black/40 select-text [-webkit-user-select:text] [-webkit-touch-callout:default]">
+              <div>
+                <Label>
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarClock size={9} /> When
+                  </span>
+                </Label>
+                {/* A day and a start time; add an end and it becomes a time slot. */}
+                <div className="flex gap-1.5">
+                  <WhenInput
+                    aria-label="When"
+                    value={{ at: sg.deadline, slot: sg.slot }}
+                    onChange={setWhen}
+                    className={`${field} flex-1 min-w-0`}
+                  />
+                  <button onClick={() => setWhen(null)} disabled={!sg.deadline && !sg.slot} className={clearBtn}>
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <Label>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Bell size={9} /> Remind me
+                  </span>
+                </Label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Off"
+                    aria-label="Remind me, hours before"
+                    value={remindDraft}
+                    onChange={(e) => setRemindDraft(e.target.value)}
+                    onBlur={commitRemind}
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    className={`${field} w-16 min-w-0 text-center`}
+                  />
+                  <span className="flex-1 min-w-0 self-center text-[10px] font-bold uppercase text-zinc-600">hours before</span>
+                  <button onClick={clearRemind} disabled={sg.remind === undefined && !remindDraft} className={clearBtn}>
+                    Clear
+                  </button>
+                </div>
+                {typeof sg.remind === "number" && (
+                  <p className={`mt-1.5 text-[10px] ${time ? "text-zinc-500" : "text-yellow-500/80"}`}>
+                    {time
+                      ? `Reminds you ${remindText(sg.remind)}: ${fmtDateTime(new Date(new Date(time).getTime() - sg.remind * 60000).toISOString())}.`
+                      : "Pick a time above, so it knows when to remind you."}
+                  </p>
+                )}
+              </div>
+
               <div>
                 <Label>
                   <span className="inline-flex items-center gap-1.5">
@@ -496,47 +580,6 @@ const SubgoalItem = ({
                     Set
                   </button>
                   <button onClick={clearTimer} disabled={!sg.timer} className={clearBtn}>
-                    Clear
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <Label>
-                  <span className="inline-flex items-center gap-1.5">
-                    <CalendarClock size={9} /> Due
-                  </span>
-                </Label>
-                <div className="flex gap-1.5">
-                  <DateTimeInput
-                    type="datetime-local"
-                    aria-label="Due date and time"
-                    value={sg.deadline || ""}
-                    onChange={(v) => setDeadline(v)}
-                    className={`${field} flex-1 min-w-0`}
-                  />
-                  <button onClick={() => setDeadline("")} disabled={!sg.deadline} className={clearBtn}>
-                    Clear
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <Label>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock size={9} /> Time slot
-                  </span>
-                </Label>
-                {/* One field: the day and both times are picked together, and it
-                    stays empty until a slot is picked. */}
-                <div className="flex gap-1.5">
-                  <TimeSlotInput
-                    aria-label="Time slot"
-                    value={sg.slot}
-                    onChange={(slot) => (slot ? onChange({ ...sg, slot }) : clearSlot())}
-                    className={`${field} flex-1 min-w-0`}
-                  />
-                  <button onClick={clearSlot} disabled={!sg.slot} className={clearBtn}>
                     Clear
                   </button>
                 </div>
@@ -594,7 +637,7 @@ const SubgoalItem = ({
                       e.preventDefault();
                       addLinks();
                     }}
-                    className={`${field} flex-1 min-w-0 max-md:text-base`}
+                    className={`${field} flex-1 min-w-0`}
                   />
                   <button
                     onClick={addLinks}
@@ -636,14 +679,6 @@ const SubgoalItem = ({
               </div>
 
               <div className="flex gap-1.5">
-                {onMoveRequest && (
-                  <button
-                    onClick={onMoveRequest}
-                    className={`${chip} ${chipHover} flex-1 inline-flex items-center justify-center gap-1.5 py-2`}
-                  >
-                    <ArrowRightLeft size={12} /> Move to goal
-                  </button>
-                )}
                 <button
                   onClick={onRemove}
                   className={`${chip} flex-1 inline-flex items-center justify-center gap-1 py-2 hover:border-rose-400/30 hover:text-rose-300`}
@@ -867,8 +902,7 @@ export const GoalDetailModal = ({
   };
 
   // Moving a to-do to another goal: drop it on the strip that appears at the
-  // top while dragging, or use "Move to goal" in its options; either way a
-  // list of goals opens to pick from.
+  // top while dragging, and a list of goals opens to pick from.
   const otherGoals = useMemo(() => goals.filter((g) => g.id !== goal.id), [goals, goal.id]);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -1177,7 +1211,6 @@ export const GoalDetailModal = ({
                         onToggleExpanded={() => setExpandedId((cur) => (cur === sg.id ? null : sg.id))}
                         onChange={changeSubgoal}
                         onRemove={() => removeSubgoal(sg.id)}
-                        onMoveRequest={otherGoals.length ? () => setMovingId(sg.id) : undefined}
                       />
                     ))}
                   </ul>
@@ -1449,8 +1482,6 @@ export const GoalDetailModal = ({
                   <div className="p-3 border border-zinc-800 text-zinc-700 text-sm italic">No deadline set</div>
                 )}
               </div>
-
-              <GoalReminders goal={goal} onChange={(reminders) => patch({ reminders })} />
 
               <DeviceReminders adminKey={adminKey} />
 
