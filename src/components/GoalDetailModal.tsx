@@ -8,7 +8,7 @@ import { AutoGrowText } from "@/components/AutoGrowText";
 import {
   X, Tag, Clock, Activity, Timer, AlertTriangle, Pencil, Check,
   SlidersHorizontal, Play, Pause, RotateCcw, Hourglass,
-  CalendarClock, Trash2, Lock, Eye, CheckCheck, Hammer, Snail, ArrowRightLeft, ExternalLink, Link2, Bell, BellOff,
+  CalendarClock, Trash2, Lock, Eye, CheckCheck, Hammer, Snail, ArrowRightLeft, ExternalLink, Link2, Bell,
 } from "lucide-react";
 import {
   type Goal, type GoalOp, type GoalPatch, type SubGoal,
@@ -182,8 +182,8 @@ const SubgoalItem = ({
     return hours >= 0 && hours <= 24 * 30 ? Math.round(hours * 60) : null;
   })();
 
-  // Keeps what was typed when it is a number of hours; otherwise puts back
-  // what was saved.
+  // A number of hours typed in is kept, and turns the reminder on; anything
+  // else puts back what was there.
   const commitRemind = () => {
     if (draftMinutes === null) {
       setRemindDraft(hoursText(sg.remind));
@@ -193,15 +193,14 @@ const SubgoalItem = ({
     if (draftMinutes !== sg.remind) onChange({ ...sg, remind: draftMinutes });
   };
 
-  /** On starts at an hour before; off forgets the time. */
-  const toggleRemind = (on: boolean) => {
-    if (on === (sg.remind !== undefined)) return;
-    if (on) {
-      setRemindDraft("1");
-      onChange({ ...sg, remind: 60 });
+  /** On uses the hours in the box (an hour when it is empty); off keeps them there for next time. */
+  const toggleRemind = () => {
+    if (sg.remind === undefined) {
+      const minutes = draftMinutes ?? 60;
+      setRemindDraft(hoursText(minutes));
+      onChange({ ...sg, remind: minutes });
       return;
     }
-    setRemindDraft("");
     const next = { ...sg };
     delete next.remind;
     onChange(next);
@@ -521,48 +520,44 @@ const SubgoalItem = ({
                     <Bell size={9} /> Remind me
                   </span>
                 </Label>
-                <div className="flex gap-1">
-                  {[false, true].map((on) => (
-                    <button
-                      key={String(on)}
-                      onClick={() => toggleRemind(on)}
-                      aria-pressed={on === (sg.remind !== undefined)}
-                      className={`${chip} flex-1 inline-flex items-center justify-center gap-1.5 py-2 ${
-                        on === (sg.remind !== undefined)
-                          ? on
-                            ? "border-emerald-500/50 text-emerald-400 bg-emerald-500/15"
-                            : "border-zinc-400/50 text-zinc-100 bg-zinc-100/10"
-                          : chipHover
+                <div className="flex items-center gap-2">
+                  <button
+                    role="switch"
+                    aria-checked={sg.remind !== undefined}
+                    aria-label="Remind me"
+                    onClick={toggleRemind}
+                    className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
+                      sg.remind !== undefined ? "bg-emerald-500/25 border-emerald-500/60" : "bg-zinc-900 border-zinc-700"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-[2px] left-[2px] h-[18px] w-[18px] rounded-full transition-transform ${
+                        sg.remind !== undefined ? "translate-x-5 bg-emerald-400" : "bg-zinc-500"
                       }`}
-                    >
-                      {on ? <Bell size={12} /> : <BellOff size={12} />} {on ? "On" : "Off"}
-                    </button>
-                  ))}
+                    />
+                  </button>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="1"
+                    aria-label="Hours before"
+                    value={remindDraft}
+                    onChange={(e) => setRemindDraft(e.target.value)}
+                    onBlur={commitRemind}
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    className={`${field} w-16 min-w-0 text-center ${sg.remind === undefined ? "opacity-50" : ""}`}
+                  />
+                  <span className="text-[10px] font-bold uppercase text-zinc-600">hours before</span>
                 </div>
+                {/* Read back as it is typed: 0.25 hours is 15 minutes. */}
                 {sg.remind !== undefined && (
-                  <>
-                    <div className="flex items-center gap-2 mt-2">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label="Hours before"
-                        value={remindDraft}
-                        onChange={(e) => setRemindDraft(e.target.value)}
-                        onBlur={commitRemind}
-                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                        className={`${field} w-16 min-w-0 text-center`}
-                      />
-                      <span className="text-[10px] font-bold uppercase text-zinc-600">hours before</span>
-                    </div>
-                    {/* Read back as it is typed: 0.25 hours is 15 minutes. */}
-                    <p className={`mt-1.5 text-[10px] ${draftMinutes !== null && time ? "text-zinc-500" : "text-yellow-500/80"}`}>
-                      {draftMinutes === null
-                        ? "Type a number of hours, like 1, 0.5 or 0.25."
-                        : !time
-                          ? `${remindText(draftMinutes)}. Pick a time above, so it knows when.`
-                          : `${remindText(draftMinutes)}: ${fmtDateTime(new Date(new Date(time).getTime() - draftMinutes * 60000).toISOString())}.`}
-                    </p>
-                  </>
+                  <p className={`mt-1.5 text-[10px] ${draftMinutes !== null && time ? "text-zinc-500" : "text-yellow-500/80"}`}>
+                    {draftMinutes === null
+                      ? "Type a number of hours, like 1, 0.5 or 0.25."
+                      : !time
+                        ? `${remindText(draftMinutes)}. Pick a time above, so it knows when.`
+                        : `${remindText(draftMinutes)}: ${fmtDateTime(new Date(new Date(time).getTime() - draftMinutes * 60000).toISOString())}.`}
+                  </p>
                 )}
               </div>
 
