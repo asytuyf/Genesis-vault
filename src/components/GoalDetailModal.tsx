@@ -8,7 +8,7 @@ import { AutoGrowText } from "@/components/AutoGrowText";
 import {
   X, Tag, Clock, Activity, Timer, AlertTriangle, Pencil, Check,
   SlidersHorizontal, Play, Pause, RotateCcw, Hourglass,
-  CalendarClock, Trash2, Lock, Eye, CheckCheck, Hammer, Snail, ArrowRightLeft, ExternalLink, Link2, Bell,
+  CalendarClock, Trash2, Lock, Eye, CheckCheck, Hammer, Snail, ArrowRightLeft, ExternalLink, Link2, Bell, BellOff,
 } from "lucide-react";
 import {
   type Goal, type GoalOp, type GoalPatch, type SubGoal,
@@ -175,27 +175,32 @@ const SubgoalItem = ({
 
   const hoursText = (minutes?: number) => (typeof minutes === "number" ? String(+(minutes / 60).toFixed(2)) : "");
 
-  // Typed in hours ("1", "0.5", "2,5"); empty turns the reminder off.
-  const commitRemind = () => {
+  /** Minutes for what is typed in hours ("1", "0.5", ".25", "2,5"), or null when it is not a number. */
+  const draftMinutes = (() => {
     const text = remindDraft.trim().replace(",", ".");
-    if (!text) {
-      if (sg.remind === undefined) return;
-      const next = { ...sg };
-      delete next.remind;
-      onChange(next);
-      return;
-    }
-    const hours = Number(text);
-    if (!(hours >= 0) || hours > 24 * 30) {
+    const hours = text ? Number(text) : NaN;
+    return hours >= 0 && hours <= 24 * 30 ? Math.round(hours * 60) : null;
+  })();
+
+  // Keeps what was typed when it is a number of hours; otherwise puts back
+  // what was saved.
+  const commitRemind = () => {
+    if (draftMinutes === null) {
       setRemindDraft(hoursText(sg.remind));
       return;
     }
-    const minutes = Math.round(hours * 60);
-    setRemindDraft(hoursText(minutes));
-    if (minutes !== sg.remind) onChange({ ...sg, remind: minutes });
+    setRemindDraft(hoursText(draftMinutes));
+    if (draftMinutes !== sg.remind) onChange({ ...sg, remind: draftMinutes });
   };
 
-  const clearRemind = () => {
+  /** On starts at an hour before; off forgets the time. */
+  const toggleRemind = (on: boolean) => {
+    if (on === (sg.remind !== undefined)) return;
+    if (on) {
+      setRemindDraft("1");
+      onChange({ ...sg, remind: 60 });
+      return;
+    }
     setRemindDraft("");
     const next = { ...sg };
     delete next.remind;
@@ -516,29 +521,48 @@ const SubgoalItem = ({
                     <Bell size={9} /> Remind me
                   </span>
                 </Label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="Off"
-                    aria-label="Remind me, hours before"
-                    value={remindDraft}
-                    onChange={(e) => setRemindDraft(e.target.value)}
-                    onBlur={commitRemind}
-                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                    className={`${field} w-16 min-w-0 text-center`}
-                  />
-                  <span className="flex-1 min-w-0 self-center text-[10px] font-bold uppercase text-zinc-600">hours before</span>
-                  <button onClick={clearRemind} disabled={sg.remind === undefined && !remindDraft} className={clearBtn}>
-                    Clear
-                  </button>
+                <div className="flex gap-1">
+                  {[false, true].map((on) => (
+                    <button
+                      key={String(on)}
+                      onClick={() => toggleRemind(on)}
+                      aria-pressed={on === (sg.remind !== undefined)}
+                      className={`${chip} flex-1 inline-flex items-center justify-center gap-1.5 py-2 ${
+                        on === (sg.remind !== undefined)
+                          ? on
+                            ? "border-emerald-500/50 text-emerald-400 bg-emerald-500/15"
+                            : "border-zinc-400/50 text-zinc-100 bg-zinc-100/10"
+                          : chipHover
+                      }`}
+                    >
+                      {on ? <Bell size={12} /> : <BellOff size={12} />} {on ? "On" : "Off"}
+                    </button>
+                  ))}
                 </div>
-                {typeof sg.remind === "number" && (
-                  <p className={`mt-1.5 text-[10px] ${time ? "text-zinc-500" : "text-yellow-500/80"}`}>
-                    {time
-                      ? `Reminds you ${remindText(sg.remind)}: ${fmtDateTime(new Date(new Date(time).getTime() - sg.remind * 60000).toISOString())}.`
-                      : "Pick a time above, so it knows when to remind you."}
-                  </p>
+                {sg.remind !== undefined && (
+                  <>
+                    <div className="flex items-center gap-2 mt-2">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label="Hours before"
+                        value={remindDraft}
+                        onChange={(e) => setRemindDraft(e.target.value)}
+                        onBlur={commitRemind}
+                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                        className={`${field} w-16 min-w-0 text-center`}
+                      />
+                      <span className="text-[10px] font-bold uppercase text-zinc-600">hours before</span>
+                    </div>
+                    {/* Read back as it is typed: 0.25 hours is 15 minutes. */}
+                    <p className={`mt-1.5 text-[10px] ${draftMinutes !== null && time ? "text-zinc-500" : "text-yellow-500/80"}`}>
+                      {draftMinutes === null
+                        ? "Type a number of hours, like 1, 0.5 or 0.25."
+                        : !time
+                          ? `${remindText(draftMinutes)}. Pick a time above, so it knows when.`
+                          : `${remindText(draftMinutes)}: ${fmtDateTime(new Date(new Date(time).getTime() - draftMinutes * 60000).toISOString())}.`}
+                    </p>
+                  </>
                 )}
               </div>
 

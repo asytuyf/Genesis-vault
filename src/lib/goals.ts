@@ -396,12 +396,14 @@ export const makeSlot = (day: string, from: string, to: string): SubSlot => {
 /** The moment a to-do is set for: its slot's start, or its due time. */
 export const subTime = (sg: SubGoal): string | undefined => sg.slot?.start ?? sg.deadline;
 
-/** "1h", "30m", "1h 30m" or "at the time", for a reminder of `minutes` before. */
+/** "1 hour before", "30 minutes before", "1 hour 15 minutes before" or "At the time". */
 export const remindText = (minutes: number): string => {
-  if (minutes <= 0) return "at the time";
+  if (minutes <= 0) return "At the time";
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
-  return `${h ? `${h}h` : ""}${h && m ? " " : ""}${m ? `${m}m` : ""} before`;
+  const hours = h ? `${h} hour${h === 1 ? "" : "s"}` : "";
+  const mins = m ? `${m} minute${m === 1 ? "" : "s"}` : "";
+  return `${[hours, mins].filter(Boolean).join(" ")} before`;
 };
 
 /** Before the slot, inside it, or past it. */
