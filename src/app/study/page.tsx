@@ -505,14 +505,14 @@ export default function StudyPage() {
 
   // Update tab title with timer.
   // Nothing is restored on cleanup: this effect also unmounts when you navigate
-  // away, and writing "STUDY" there overwrote the title of the page you had
+  // away, and writing "FOCUS_LAB" there overwrote the title of the page you had
   // just opened, which is why Track sometimes stayed named Study.
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (timeLeft === 0) {
       document.title = mode === "work" ? "BREAK TIME" : "BACK TO WORK";
     } else {
-      document.title = `${formatTime(timeLeft)} - ${mode === "work" ? "STUDY" : "BREAK"}`;
+      document.title = `${formatTime(timeLeft)} - ${mode === "work" ? "FOCUS_LAB" : "BREAK"}`;
     }
   }, [timeLeft, mode]);
 

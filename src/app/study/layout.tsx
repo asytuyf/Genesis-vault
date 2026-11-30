@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { pwaMetadata } from "@/lib/pwa";
 
 export const metadata: Metadata = {
-  title: "STUDY",
+  title: "FOCUS_LAB",
   ...pwaMetadata("study"),
 };
 
