@@ -82,10 +82,19 @@ const compressImage = (file: File, maxWidth = 1200, quality = 0.8): Promise<stri
   });
 };
 
+// "![image|50%](...)" shows the image at half the note's width, and
+// "![image|300](...)" at 300px. Nothing after the bar: its own size.
+const parseImageAlt = (raw: string): { alt: string; width?: string } => {
+  const m = raw.match(/^(.*?)\s*\|\s*(\d+(?:\.\d+)?)\s*(%|px)?\s*$/);
+  if (!m) return { alt: raw };
+  return { alt: m[1], width: `${m[2]}${m[3] || "px"}` };
+};
+
 // Component to load and display images from IndexedDB
-const IDBImage = ({ imageId, alt, cache, onLoad }: {
+const IDBImage = ({ imageId, alt, width, cache, onLoad }: {
   imageId: string;
   alt: string;
+  width?: string;
   cache: Record<string, string>;
   onLoad: (id: string, data: string) => void;
 }) => {
@@ -131,7 +140,7 @@ const IDBImage = ({ imageId, alt, cache, onLoad }: {
 
   return (
     <div className="my-4">
-      <img src={src} alt={alt} className="max-w-full rounded border border-zinc-800" />
+      <img src={src} alt={alt} style={{ width }} className="max-w-full rounded border border-zinc-800" />
       {alt && alt !== "image" && <p className="text-xs text-zinc-600 mt-1">{alt}</p>}
     </div>
   );
@@ -442,14 +451,14 @@ export default function LibraryPage() {
       // Image
       const imgMatch = line.match(/!\[([^\]]*)\]\(([^)]+)\)/);
       if (imgMatch) {
-        const alt = imgMatch[1];
+        const { alt, width } = parseImageAlt(imgMatch[1]);
         let src = imgMatch[2];
 
         // Handle IndexedDB images
         if (src.startsWith("idb://")) {
           const imageId = src.slice(6);
           elements.push(
-            <IDBImage key={index} imageId={imageId} alt={alt} cache={imageCache} onLoad={(id, data) => setImageCache(prev => ({ ...prev, [id]: data }))} />
+            <IDBImage key={index} imageId={imageId} alt={alt} width={width} cache={imageCache} onLoad={(id, data) => setImageCache(prev => ({ ...prev, [id]: data }))} />
           );
           return;
         }
@@ -461,7 +470,7 @@ export default function LibraryPage() {
         }
         elements.push(
           <div key={index} className="my-4">
-            <img src={src} alt={alt} className="max-w-full rounded border border-zinc-800" />
+            <img src={src} alt={alt} style={{ width }} className="max-w-full rounded border border-zinc-800" />
             {alt && alt !== "image" && <p className="text-xs text-zinc-600 mt-1">{alt}</p>}
           </div>
         );
