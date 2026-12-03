@@ -90,6 +90,35 @@ const parseImageAlt = (raw: string): { alt: string; width?: string } => {
   return { alt: m[1], width: `${m[2]}${m[3] || "px"}` };
 };
 
+// Formatting inside a line: **bold**, *italic* or _italic_, ~~struck~~,
+// `code` and [text](https://link). The text is escaped first, so a note
+// never runs as HTML.
+const formatInline = (text: string): string => {
+  let out = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+  // Code spans and link addresses are set aside so nothing inside them gets
+  // formatted.
+  const kept: string[] = [];
+  const keep = (html: string) => `\u0000${kept.push(html) - 1}\u0000`;
+  out = out
+    .replace(/`([^`]+)`/g, (_, code) =>
+      keep(`<code class="bg-black px-1.5 py-0.5 text-red-400 text-sm rounded border border-zinc-800">${code}</code>`))
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, href) =>
+      keep(`<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-sky-400 underline underline-offset-2 hover:text-sky-300">`) + label + keep("</a>"));
+
+  out = out
+    .replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white font-bold">$1</strong>')
+    .replace(/(^|[^\w*])\*(?!\s)([^*]+?)\*(?!\w)/g, "$1<em>$2</em>")
+    .replace(/(^|[^\w])_(?!\s)([^_]+?)_(?!\w)/g, "$1<em>$2</em>")
+    .replace(/~~([^~]+)~~/g, '<s class="text-zinc-500">$1</s>');
+
+  return out.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)]);
+};
+
 // Component to load and display images from IndexedDB
 const IDBImage = ({ imageId, alt, width, cache, onLoad }: {
   imageId: string;
@@ -477,18 +506,41 @@ export default function LibraryPage() {
         return;
       }
 
-      // Inline formatting
-      let formattedLine = line;
-      // Bold
-      formattedLine = formattedLine.replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white font-bold">$1</strong>');
-      // Inline code
-      formattedLine = formattedLine.replace(/`([^`]+)`/g, '<code class="bg-black px-1.5 py-0.5 text-red-400 text-sm rounded border border-zinc-800">$1</code>');
+      // Divider: --- (or *** / ___) on a line of its own
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+        elements.push(<hr key={index} className="my-6 border-zinc-800" />);
+        return;
+      }
+
+      // Quote: > text
+      const quote = line.match(/^\s*>\s?(.*)$/);
+      if (quote) {
+        elements.push(
+          <blockquote key={index} className="border-l-2 border-zinc-600 pl-4 my-1 text-zinc-400 italic leading-relaxed" dangerouslySetInnerHTML={{ __html: formatInline(quote[1]) }} />
+        );
+        return;
+      }
+
+      // Bullet (- * +) or numbered (1. or 1)) item; every 2 spaces or a tab
+      // in front indents it one level.
+      const item = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+      if (item) {
+        const depth = Math.min(Math.floor(item[1].replace(/\t/g, "  ").length / 2), 6);
+        const marker = /\d/.test(item[2]) ? item[2].replace(")", ".") : ["•", "◦", "▪"][depth % 3];
+        elements.push(
+          <div key={index} className="flex gap-2 text-zinc-300 leading-relaxed my-0.5" style={{ paddingLeft: `${depth * 1.5}rem` }}>
+            <span className="shrink-0 min-w-[1.25rem] text-right text-zinc-500 select-none">{marker}</span>
+            <span className="min-w-0" dangerouslySetInnerHTML={{ __html: formatInline(item[3]) }} />
+          </div>
+        );
+        return;
+      }
 
       if (line.trim() === "") {
         elements.push(<div key={index} className="h-3" />);
       } else {
         elements.push(
-          <p key={index} className="text-zinc-300 leading-relaxed my-2" dangerouslySetInnerHTML={{ __html: formattedLine }} />
+          <p key={index} className="text-zinc-300 leading-relaxed my-2" dangerouslySetInnerHTML={{ __html: formatInline(line) }} />
         );
       }
     });
@@ -501,6 +553,8 @@ export default function LibraryPage() {
     const plain = content
       .replace(/```[\s\S]*?```/g, "")
       .replace(/#+\s/g, "")
+      .replace(/^\s*([-*+]|\d+[.)])\s+/gm, "")
+      .replace(/^\s*>\s?/gm, "")
       .replace(/\*\*([^*]+)\*\*/g, "$1")
       .replace(/`([^`]+)`/g, "$1")
       .replace(/!\[.*?\]\(.*?\)/g, "[image]")
