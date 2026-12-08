@@ -76,5 +76,11 @@
     "cat": "macOS",
     "desc": "In the Notes app on a Mac, draws a divider line under the current line.",
     "date": "2026-11-27"
+  },
+  {
+    "cmd": "option + cmd + V",
+    "cat": "macOS",
+    "desc": "In Finder, after copying files with cmd + C, moves them into the folder you're in instead of pasting a duplicate.",
+    "date": "2026-12-08"
   }
 ]
