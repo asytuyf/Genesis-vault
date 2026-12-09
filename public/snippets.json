@@ -84,9 +84,9 @@
     "date": "2026-12-08"
   },
   {
-    "cmd": "option + N, then space",
+    "cmd": "option + N",
     "cat": "macOS",
-    "desc": "Types a tilde ~ on a Mac keyboard. Option + N waits for the next key: space gives ~ alone, a letter gives ñ or õ.",
+    "desc": "Types a tilde ~ on a Mac, handy for paths in the terminal like cd ~/Documents.",
     "date": "2026-12-09"
   }
 ]
