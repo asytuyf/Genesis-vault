@@ -82,5 +82,11 @@
     "cat": "macOS",
     "desc": "In Finder, after copying files with cmd + C, moves them into the folder you're in instead of pasting a duplicate.",
     "date": "2026-12-08"
+  },
+  {
+    "cmd": "option + N, then space",
+    "cat": "macOS",
+    "desc": "Types a tilde ~ on a Mac keyboard. Option + N waits for the next key: space gives ~ alone, a letter gives ñ or õ.",
+    "date": "2026-12-09"
   }
 ]
