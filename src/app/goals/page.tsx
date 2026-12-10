@@ -7,7 +7,7 @@ import { GoalDetailModal } from "@/components/GoalDetailModal";
 import { GoalBoard } from "@/components/GoalBoard";
 import {
   type Goal, type GoalOp, type SubGoal,
-  DONE_TTL_MS, activeSubgoals, withoutPrivateSubs, withoutSubLinks, formatClock, formatCountdown, timerEndsAt, timerRemaining, timerRunning,
+  DONE_TTL_MS, activeSubgoals, withoutPrivateSubs, withoutSubLinks, formatClock, formatCountdown, subCountdown, timerEndsAt, timerRemaining, timerRunning,
 } from "@/lib/goals";
 import { useGoalSync, type SyncState } from "@/lib/useGoalSync";
 import { playChime, sendNotification } from "@/lib/notify";
@@ -45,7 +45,7 @@ const GoalItem = ({ g, isAdmin, nukeGoal, setSelectedId }: GoalItemProps) => {
   const running = subgoals.find((s) => timerRunning(s.timer));
   // Open to-dos whose due time has passed. The page redraws every minute, so
   // the sticker turns up on its own once one runs late.
-  const overdue = subgoals.filter((s) => !s.completed && s.deadline && formatCountdown(s.deadline).overdue);
+  const overdue = subgoals.filter((s) => !s.completed && subCountdown(s)?.overdue);
 
   return (
     <div

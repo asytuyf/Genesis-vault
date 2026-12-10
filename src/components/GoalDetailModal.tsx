@@ -14,7 +14,7 @@ import {
   type Goal, type GoalOp, type GoalPatch, type SubGoal,
   formatCountdown, formatClock, formatDuration, formatTimeLeft, hoursFromNow,
   subClearsAt, timerRemaining, timerRunning, timerFinished, toggleSubDone, lateText,
-  formatSlot, linkLabel, parseLinks, remindAt, remindText, shortLink, slotState, subLinks, subTime, withSubLinks,
+  formatSlot, linkLabel, parseLinks, remindAt, remindText, shortLink, slotState, subCountdown, subLinks, subTime, withSubLinks,
 } from "@/lib/goals";
 import { requestNotifPermission } from "@/lib/notify";
 import { isPageKey, isSaveCombo } from "@/lib/keys";
@@ -61,6 +61,9 @@ const splitDuration = (seconds: number): { amount: string; unit: TimeUnit } => {
   return { amount: String(Math.max(1, Math.round(seconds / 60))), unit: "m" };
 };
 
+const fmtDay = (iso: string) =>
+  new Date(iso).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+
 const fmtDateTime = (iso: string, withYear = false) =>
   `${new Date(iso).toLocaleDateString([], {
     weekday: "short",
@@ -105,7 +108,7 @@ const SubgoalItem = ({
   const running = timerRunning(sg.timer);
   const finished = timerFinished(sg.timer);
   const remaining = sg.timer ? timerRemaining(sg.timer) : 0;
-  const cd = sg.deadline ? formatCountdown(sg.deadline) : null;
+  const cd = subCountdown(sg);
   const slotNow = sg.slot ? slotState(sg.slot) : null;
   const links = subLinks(sg);
   const time = subTime(sg);
@@ -168,8 +171,12 @@ const SubgoalItem = ({
     const next = { ...sg };
     delete next.deadline;
     delete next.slot;
+    delete next.allDay;
     if (when?.slot) next.slot = when.slot;
-    else if (when?.at) next.deadline = when.at;
+    else if (when?.at) {
+      next.deadline = when.at;
+      if (when.allDay) next.allDay = true;
+    }
     onChange(armed(next));
   };
 
@@ -376,7 +383,7 @@ const SubgoalItem = ({
               )}
               {cd && sg.deadline && (
                 <span
-                  title={fmtDateTime(sg.deadline)}
+                  title={sg.allDay ? `${fmtDay(sg.deadline)}, all day` : fmtDateTime(sg.deadline)}
                   className={`inline-flex items-center gap-1 px-2 py-0.5 border text-[10px] font-bold font-mono ${
                     sg.completed
                       ? "border-zinc-800 text-zinc-700"
@@ -513,7 +520,7 @@ const SubgoalItem = ({
                 <div className="flex gap-1.5">
                   <WhenInput
                     aria-label="When"
-                    value={{ at: sg.deadline, slot: sg.slot }}
+                    value={{ at: sg.deadline, slot: sg.slot, allDay: sg.allDay }}
                     onChange={setWhen}
                     className={`${field} flex-1 min-w-0`}
                   />

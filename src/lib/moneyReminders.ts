@@ -78,7 +78,7 @@ export function pickDueMoney(
           out.push({
             key,
             title: left === 0 ? `${e.name} starts charging today` : `${e.name} trial ends tomorrow`,
-            body: `${amount} ${e.cycle === "yearly" ? "a year" : "a month"}${where ? ` from ${where}` : ""}. Cancel now if you do not want it.`,
+            body: `${amount} ${e.cycle === "yearly" ? "a year" : e.cycle === "fourweekly" ? "every 4 weeks" : e.cycle === "weekly" ? "a week" : "a month"}${where ? ` from ${where}` : ""}. Cancel now if you do not want it.`,
             tag: `spend-trial-${e.id}`,
             url: "/spend",
           });

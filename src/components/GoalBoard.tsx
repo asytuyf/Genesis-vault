@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { Plane, Tag, Lock, ChevronRight } from "lucide-react";
 import {
   type Goal, type GoalOp, type SubGoal,
-  formatClock, formatCountdown, lateText, timerRemaining, timerRunning, toggleSubDone,
+  formatClock, lateText, subCountdown, timerRemaining, timerRunning, toggleSubDone,
 } from "@/lib/goals";
 
 // The goals as an airport departures board: each goal is a flight, its open
@@ -19,16 +19,16 @@ interface GoalBoardProps {
 
 const flightCode = (id: string) => `GV${id.slice(-4).toUpperCase()}`;
 
-const departs = (deadline: string) => {
+const departs = (deadline: string, allDay?: boolean) => {
   const d = new Date(deadline);
   return {
-    time: d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }),
+    time: allDay ? "All day" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }),
     date: d.toLocaleDateString([], { day: "numeric", month: "short" }),
   };
 };
 
 const status = (sg: SubGoal): { text: string; cls: string; sub?: string } => {
-  const cd = sg.deadline ? formatCountdown(sg.deadline) : null;
+  const cd = subCountdown(sg);
   if (sg.active) {
     return {
       text: "On it",
@@ -118,7 +118,7 @@ export const GoalBoard = ({ goals, isAdmin, onOps, onOpen }: GoalBoardProps) => 
                 <ul className="divide-y divide-zinc-900/80">
                   {open.map((sg) => {
                     const st = status(sg);
-                    const when = sg.deadline ? departs(sg.deadline) : null;
+                    const when = sg.deadline ? departs(sg.deadline, sg.allDay) : null;
                     return (
                       <li
                         key={sg.id}

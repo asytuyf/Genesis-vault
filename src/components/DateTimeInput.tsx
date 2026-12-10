@@ -1,27 +1,28 @@
 "use client";
 
 // Date and time fields with a picker of their own, the same everywhere: the
-// month laid out as a grid, and times as buttons. On a phone it rises from the
-// bottom; on a computer it opens in the middle, Escape closes it and Enter
-// keeps what is picked.
+// month laid out as a grid, and times on a clock face. On a phone it rises
+// from the bottom; on a computer it opens in the middle, with the calendar and
+// the clock side by side, Escape closes it and Enter keeps what is picked.
 //
 // DateTimeInput drops in where an <input type="date" | "time" |
 // "datetime-local"> was: the value comes and goes in the same text form.
 // TimeSlotInput picks a day and a from–until time in one go. WhenInput is
-// the same with the until left optional: a day and a time on its own, or a
-// time slot when an end is picked too.
+// the same with both times optional: a day on its own (all day), a day and a
+// time, or a time slot when an end is picked too.
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { type SubSlot, makeSlot } from "@/lib/goals";
+import { type SubSlot, allDayDeadline, makeSlot } from "@/lib/goals";
 
 type Kind = "date" | "time" | "datetime-local";
 type Accent = "emerald" | "cyan" | "yellow";
 
-const ACCENT: Record<Accent, { on: string; ring: string; text: string; done: string; tab: string }> = {
+const ACCENT: Record<Accent, { fill: string; on: string; ring: string; text: string; done: string; tab: string }> = {
   emerald: {
+    fill: "bg-emerald-500",
     on: "bg-emerald-500 text-black border-emerald-500",
     ring: "border-emerald-500/60",
     text: "text-emerald-400",
@@ -29,6 +30,7 @@ const ACCENT: Record<Accent, { on: string; ring: string; text: string; done: str
     tab: "border-emerald-500/60 bg-emerald-500/10 text-emerald-300",
   },
   cyan: {
+    fill: "bg-cyan-400",
     on: "bg-cyan-400 text-black border-cyan-400",
     ring: "border-cyan-400/60",
     text: "text-cyan-400",
@@ -36,6 +38,7 @@ const ACCENT: Record<Accent, { on: string; ring: string; text: string; done: str
     tab: "border-cyan-400/60 bg-cyan-500/10 text-cyan-300",
   },
   yellow: {
+    fill: "bg-yellow-400",
     on: "bg-yellow-400 text-black border-yellow-400",
     ring: "border-yellow-400/60",
     text: "text-yellow-400",
@@ -46,7 +49,6 @@ const ACCENT: Record<Accent, { on: string; ring: string; text: string; done: str
 type Colours = (typeof ACCENT)[Accent];
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
 /** A day picked without a time gets this one. */
 const DEFAULT_TIME = "12:00";
@@ -81,6 +83,8 @@ function label(kind: Kind, value: string): string {
   if (kind === "date") return dayText(day, true);
   return time ? `${dayText(day)}, ${time}` : dayText(day);
 }
+
+const allDayText = (day: string): string => `${dayText(day)} · all day`;
 
 const slotText = (day: string, from: string, to: string): string =>
   day || from || to ? `${day ? dayText(day) : "Today"} · ${from || "--:--"}–${to || "--:--"}` : "";
@@ -121,7 +125,7 @@ export function DateTimeInput({
       <Trigger className={className} ariaLabel={ariaLabel} onOpen={() => setOpen(true)} placeholder={PLACEHOLDER[type]}>
         {shown}
       </Trigger>
-      <Sheet open={open} onClose={() => setOpen(false)}>
+      <Sheet open={open} onClose={() => setOpen(false)} wide={type === "datetime-local"}>
         <PickerBody
           kind={type}
           title={ariaLabel ?? HEADING[type]}
@@ -152,6 +156,8 @@ export interface When {
   /** datetime-local string, when there is no end. */
   at?: string;
   slot?: SubSlot;
+  /** `at` is a day with no time of its own. */
+  allDay?: boolean;
 }
 
 interface WhenInputProps {
@@ -164,22 +170,22 @@ interface WhenInputProps {
 }
 
 /**
- * A day and a start time, with an optional end. Without an end it is a
- * moment ("start this at 14:00"); with one, a time slot.
+ * A day with an optional start time and end. With neither it is the whole
+ * day; with a start, a moment ("start this at 14:00"); with both, a time slot.
  */
 export function WhenInput({ value, onChange, className = "", "aria-label": ariaLabel, accent = "emerald" }: WhenInputProps) {
   const [open, setOpen] = useState(false);
   const start = value.slot?.start ?? value.at ?? "";
   const day = start.slice(0, 10);
-  const from = start.slice(11, 16);
+  const from = value.allDay && !value.slot ? "" : start.slice(11, 16);
   const to = value.slot?.end.slice(11, 16) ?? "";
 
   return (
     <>
-      <Trigger className={className} ariaLabel={ariaLabel} onOpen={() => setOpen(true)} placeholder="Pick a day and time">
-        {value.slot ? slotText(day, from, to) : value.at ? label("datetime-local", value.at) : ""}
+      <Trigger className={className} ariaLabel={ariaLabel} onOpen={() => setOpen(true)} placeholder="Pick a day">
+        {value.slot ? slotText(day, from, to) : value.at ? (from ? label("datetime-local", value.at) : allDayText(day)) : ""}
       </Trigger>
-      <Sheet open={open} onClose={() => setOpen(false)}>
+      <Sheet open={open} onClose={() => setOpen(false)} wide>
         <PickerBody
           kind="when"
           title={ariaLabel ?? "When"}
@@ -189,8 +195,8 @@ export function WhenInput({ value, onChange, className = "", "aria-label": ariaL
           onDone={(r) => {
             setOpen(false);
             const d = r.day || isoDay(new Date());
-            const f = r.from || DEFAULT_TIME;
-            onChange(r.to ? { slot: makeSlot(d, f, r.to) } : { at: `${d}T${f}` });
+            if (!r.from) onChange({ at: allDayDeadline(d), allDay: true });
+            else onChange(r.to ? { slot: makeSlot(d, r.from, r.to) } : { at: `${d}T${r.from}` });
           }}
           onClear={() => {
             setOpen(false);
@@ -224,7 +230,7 @@ export function TimeSlotInput({ value, onChange, className = "", "aria-label": a
       <Trigger className={className} ariaLabel={ariaLabel} onOpen={() => setOpen(true)} placeholder="No time slot">
         {value ? slotText(day, from, to) : ""}
       </Trigger>
-      <Sheet open={open} onClose={() => setOpen(false)}>
+      <Sheet open={open} onClose={() => setOpen(false)} wide>
         <PickerBody
           kind="slot"
           title={ariaLabel ?? "Time slot"}
@@ -267,7 +273,7 @@ function Trigger({
 }
 
 /** The window the picker opens in: a sheet from the bottom on a phone, centred on a computer. */
-function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+function Sheet({ open, onClose, wide = false, children }: { open: boolean; onClose: () => void; wide?: boolean; children: React.ReactNode }) {
   if (typeof document === "undefined") return null;
   return createPortal(
     <AnimatePresence>
@@ -286,7 +292,7 @@ function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 40, opacity: 0 }}
             transition={{ type: "spring", stiffness: 380, damping: 34 }}
-            className="pwa-sheet pwa-sheet-bottom relative w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[#0a0a0a] border border-zinc-800 p-4"
+            className={`pwa-sheet pwa-sheet-bottom relative w-full max-w-md ${wide ? "md:max-w-3xl" : ""} max-h-[92dvh] overflow-y-auto bg-[#0a0a0a] border border-zinc-800 p-4 md:p-5`}
           >
             {children}
           </motion.div>
@@ -335,13 +341,24 @@ function PickerBody({
 
   const moment = (k: Kind) =>
     label(k, k === "date" ? day : k === "time" ? from : day || from ? `${day || today}T${from || DEFAULT_TIME}` : "");
-  const summary = kind === "slot" ? slotText(day, from, to) : kind === "when" ? (to ? slotText(day, from || DEFAULT_TIME, to) : moment("datetime-local")) : moment(kind);
+  const summary =
+    kind === "slot"
+      ? slotText(day, from, to)
+      : kind === "when"
+        ? to
+          ? slotText(day, from, to)
+          : from
+            ? moment("datetime-local")
+            : day
+              ? allDayText(day)
+              : ""
+        : moment(kind);
   // A slot needs both ends, and they cannot be the same time.
   const problem =
     slot && (from || to)
       ? !from ? "Pick when it starts." : !to ? "Pick when it ends." : from === to ? "It has to end after it starts." : ""
-      : kind === "when" && to && (from || DEFAULT_TIME) === to
-        ? "It has to end after it starts."
+      : kind === "when" && to
+        ? !from ? "Pick when it starts, or take the end off." : from === to ? "It has to end after it starts." : ""
         : "";
   const canFinish = slot
     ? !!from && !!to && from !== to
@@ -384,54 +401,64 @@ function PickerBody({
         <span className={`text-sm font-black text-right ${colours.text}`}>{summary || "Nothing picked"}</span>
       </div>
 
-      {withDate && <Calendar day={day} today={today} colours={colours} onPick={setDay} />}
+      {/* Side by side on a computer; stacked on a phone, with a rule between. */}
+      <div className={withDate && withTime ? "grid gap-5 md:grid-cols-2 md:gap-6" : ""}>
+        {withDate && <Calendar day={day} today={today} colours={colours} onPick={setDay} />}
 
-      {withTime && (
-        <div>
-          {twoEnds && (
-            <div className="grid grid-cols-2 gap-2 mb-3">
-              {(["from", "to"] as const).map((end) => (
-                <div key={end} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setEditing(end)}
-                    aria-pressed={editing === end}
-                    className={`w-full py-2 border text-left px-3 transition-colors ${editing === end ? colours.tab : "border-zinc-800 text-zinc-500"}`}
-                  >
-                    <span className="block text-[9px] font-black uppercase tracking-wider opacity-80">
-                      {end === "from" ? (slot ? "From" : "Start") : slot ? "Until" : "Until · optional"}
-                    </span>
-                    <span className="block text-base font-black">{(end === "from" ? from : to) || "--:--"}</span>
-                  </button>
-                  {/* An end can be taken off again, back to a single time. */}
-                  {!slot && end === "to" && to && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTo("");
-                        setEditing("from");
-                      }}
-                      aria-label="No end time"
-                      title="No end time"
-                      className="absolute top-1 right-1 h-7 w-7 grid place-items-center text-zinc-500 hover:text-zinc-200"
-                    >
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          <TimeButtons
-            value={current}
-            colours={colours}
-            onPick={setTime}
-            // Starting time done: the next taps set the end. With the end
-            // optional the start stays picked, so Done can follow straight on.
-            onMinute={() => slot && editing === "from" && setEditing("to")}
-          />
-        </div>
-      )}
+        {withTime && (
+          <div className={withDate ? "pt-5 border-t border-zinc-800/80 md:pt-0 md:border-t-0 md:pl-6 md:border-l" : ""}>
+            {twoEnds && (
+              <div className="grid grid-cols-2 gap-2 mb-4">
+                {(["from", "to"] as const).map((end) => {
+                  const shown = end === "from" ? from : to;
+                  return (
+                    <div key={end} className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setEditing(end)}
+                        aria-pressed={editing === end}
+                        className={`w-full py-2 border text-left px-3 transition-colors ${editing === end ? colours.tab : "border-zinc-800 text-zinc-500"}`}
+                      >
+                        <span className="block text-[9px] font-black uppercase tracking-wider opacity-80">
+                          {end === "from" ? (slot ? "From" : "Start · optional") : slot ? "Until" : "Until · optional"}
+                        </span>
+                        <span className="block text-base font-black">{shown || (!slot && end === "from" ? "All day" : "--:--")}</span>
+                      </button>
+                      {/* A time can be taken off again: no end is a single time,
+                          no start is the whole day. */}
+                      {!slot && shown && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (end === "from") setFrom("");
+                            setTo("");
+                            setEditing("from");
+                          }}
+                          aria-label={end === "from" ? "No time, all day" : "No end time"}
+                          title={end === "from" ? "No time, all day" : "No end time"}
+                          className="absolute top-1 right-1 h-7 w-7 grid place-items-center text-zinc-500 hover:text-zinc-200"
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <ClockFace
+              // A fresh face, on the hours, for each end.
+              key={twoEnds ? editing : "time"}
+              value={current}
+              colours={colours}
+              onPick={setTime}
+              // Starting time done: the next taps set the end. With the end
+              // optional the start stays picked, so Done can follow straight on.
+              onMinute={() => slot && editing === "from" && setEditing("to")}
+            />
+          </div>
+        )}
+      </div>
 
       {problem && <p className="text-[11px] text-yellow-500/80">{problem}</p>}
 
@@ -534,7 +561,21 @@ function Calendar({ day, today, colours, onPick }: { day: string; today: string;
   );
 }
 
-function TimeButtons({
+/** Where a number sits on the face, as a percentage of its width from the top left. */
+const onFace = (turn: number, radius: number) => {
+  const a = turn * 2 * Math.PI;
+  return { left: `${50 + radius * Math.sin(a)}%`, top: `${50 - radius * Math.cos(a)}%` };
+};
+
+const OUTER = 41;
+const INNER = 27;
+
+/**
+ * A clock to pick a time on: the hours first (1–12 round the outside, 13–00
+ * inside), then the minutes in fives. The big readout on top switches between
+ * the two, and Now takes the exact time.
+ */
+function ClockFace({
   value,
   colours,
   onPick,
@@ -545,46 +586,119 @@ function TimeButtons({
   onPick: (time: string) => void;
   onMinute: () => void;
 }) {
+  const [mode, setMode] = useState<"hour" | "minute">("hour");
   const [hour, minute] = value ? value.split(":").map(Number) : [NaN, NaN];
-  const chip = "h-9 border text-xs font-bold transition-colors";
+  const hasHour = !Number.isNaN(hour);
+  const hasMinute = !Number.isNaN(minute);
+
+  const pickHour = (h: number) => {
+    onPick(`${pad(h)}:${pad(hasMinute ? minute : 0)}`);
+    setMode("minute");
+  };
+  const pickMinute = (m: number) => {
+    onPick(`${pad(hasHour ? hour : 12)}:${pad(m)}`);
+    onMinute();
+  };
+
+  // The hand: to the picked hour (inner ring for 13–00) or minute.
+  const hand =
+    mode === "hour"
+      ? hasHour && { turn: (hour % 12) / 12, radius: hour === 0 || hour > 12 ? INNER : OUTER }
+      : hasMinute && { turn: minute / 60, radius: OUTER };
+
+  const readout = (part: "hour" | "minute", text: string) => (
+    <button
+      type="button"
+      onClick={() => setMode(part)}
+      aria-pressed={mode === part}
+      aria-label={part === "hour" ? "Pick the hour" : "Pick the minutes"}
+      className={`px-2 py-1 text-4xl font-black tabular-nums leading-none transition-colors ${
+        mode === part ? colours.text : "text-zinc-600 hover:text-zinc-400"
+      }`}
+    >
+      {text}
+    </button>
+  );
+
+  const bubble = "absolute -translate-x-1/2 -translate-y-1/2 grid place-items-center rounded-full font-bold tabular-nums transition-colors";
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Hour</span>
-        <button type="button" onClick={() => onPick(nowTime())} className="text-[10px] font-black uppercase tracking-wider text-zinc-500 hover:text-zinc-300">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center">
+          {readout("hour", hasHour ? pad(hour) : "--")}
+          <span className="text-3xl font-black text-zinc-700 -mx-1">:</span>
+          {readout("minute", hasMinute ? pad(minute) : "--")}
+        </div>
+        <button
+          type="button"
+          onClick={() => onPick(nowTime())}
+          className="px-3 py-1.5 border border-zinc-800 text-[10px] font-black uppercase tracking-wider text-zinc-500 hover:text-zinc-300 hover:border-zinc-700"
+        >
           Now
         </button>
       </div>
-      <div className="grid grid-cols-8 gap-1">
-        {HOURS.map((h) => (
-          <button
-            key={h}
-            type="button"
-            onClick={() => onPick(`${pad(h)}:${pad(Number.isNaN(minute) ? 0 : minute)}`)}
-            aria-pressed={h === hour}
-            className={`${chip} ${h === hour ? colours.on : off}`}
-          >
-            {pad(h)}
-          </button>
-        ))}
+
+      <div className="relative mx-auto aspect-square w-full max-w-[17rem] rounded-full bg-zinc-900/70 border border-zinc-800">
+        {hand && (
+          <>
+            <div
+              aria-hidden
+              className={`absolute left-1/2 bottom-1/2 w-0.5 -translate-x-1/2 origin-bottom ${colours.fill} opacity-70`}
+              style={{ height: `${hand.radius}%`, transform: `translateX(-50%) rotate(${hand.turn * 360}deg)` }}
+            />
+            <div aria-hidden className={`absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ${colours.fill}`} />
+          </>
+        )}
+
+        {mode === "hour" ? (
+          <>
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => pickHour(h)}
+                aria-label={`${pad(h)} hours`}
+                aria-pressed={h === hour}
+                style={onFace((h % 12) / 12, OUTER)}
+                className={`${bubble} h-10 w-10 text-sm ${h === hour ? colours.on : "text-zinc-200 hover:bg-zinc-800"}`}
+              >
+                {h}
+              </button>
+            ))}
+            {Array.from({ length: 12 }, (_, i) => (i === 0 ? 0 : i + 12)).map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => pickHour(h)}
+                aria-label={`${pad(h)} hours`}
+                aria-pressed={h === hour}
+                style={onFace((h % 12) / 12, INNER)}
+                className={`${bubble} h-8 w-8 text-xs ${h === hour ? colours.on : "text-zinc-500 hover:bg-zinc-800"}`}
+              >
+                {pad(h)}
+              </button>
+            ))}
+          </>
+        ) : (
+          MINUTES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => pickMinute(m)}
+              aria-label={`${pad(m)} minutes`}
+              aria-pressed={m === minute}
+              style={onFace(m / 60, OUTER)}
+              className={`${bubble} h-10 w-10 text-sm ${m === minute ? colours.on : "text-zinc-200 hover:bg-zinc-800"}`}
+            >
+              {pad(m)}
+            </button>
+          ))
+        )}
       </div>
-      <div className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500 mt-3 mb-2">Minute</div>
-      <div className="grid grid-cols-6 gap-1">
-        {MINUTES.map((mm) => (
-          <button
-            key={mm}
-            type="button"
-            onClick={() => {
-              onPick(`${pad(Number.isNaN(hour) ? 12 : hour)}:${pad(mm)}`);
-              onMinute();
-            }}
-            aria-pressed={mm === minute}
-            className={`${chip} ${mm === minute ? colours.on : off}`}
-          >
-            :{pad(mm)}
-          </button>
-        ))}
-      </div>
+      <p className="mt-2 text-center text-[10px] font-black uppercase tracking-wider text-zinc-600">
+        {mode === "hour" ? "Pick the hour" : "Pick the minutes"}
+      </p>
     </div>
   );
 }

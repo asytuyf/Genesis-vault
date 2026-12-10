@@ -33,6 +33,12 @@ export interface SubGoal {
   active?: boolean;
   /** Optional per-sub-task deadline (datetime-local string). */
   deadline?: string;
+  /**
+   * Due some time that day rather than at a set time. The deadline is then
+   * the day's last minute (ALL_DAY_END), so it only runs late once the day is
+   * over, and its time is hidden wherever it is shown.
+   */
+  allDay?: boolean;
   /** Optional time-box countdown. */
   timer?: SubTimer;
   /** Hidden, like a private goal, from anyone without the admin key. */
@@ -399,8 +405,36 @@ export const makeSlot = (day: string, from: string, to: string): SubSlot => {
   return { start: `${day}T${from}`, end: `${localDay(next)}T${to}` };
 };
 
-/** The moment a to-do is set for: its slot's start, or its due time. */
-export const subTime = (sg: SubGoal): string | undefined => sg.slot?.start ?? sg.deadline;
+/** The deadline an all-day to-do is given: the last minute of its day. */
+export const ALL_DAY_END = "23:59";
+/** What an all-day to-do's reminder counts back from: that morning. */
+export const ALL_DAY_REMIND = "09:00";
+
+/** The datetime-local deadline of an all-day to-do on `day`. */
+export const allDayDeadline = (day: string): string => `${day}T${ALL_DAY_END}`;
+
+/**
+ * The moment a to-do is set for, which reminders count back from: its slot's
+ * start, its due time, or for an all-day to-do the morning of its day.
+ */
+export const subTime = (sg: SubGoal): string | undefined =>
+  sg.slot?.start ?? (sg.deadline && sg.allDay ? `${sg.deadline.slice(0, 10)}T${ALL_DAY_REMIND}` : sg.deadline);
+
+/**
+ * How far off a to-do's due time is. An all-day to-do counts in days:
+ * "Today", "Tomorrow", "3d", and late only from the day after.
+ */
+export const subCountdown = (sg: SubGoal, now: Date = new Date()): Countdown | null => {
+  if (!sg.deadline) return null;
+  if (!sg.allDay) return formatCountdown(sg.deadline);
+  const days = Math.round(
+    (new Date(`${sg.deadline.slice(0, 10)}T00:00`).getTime() - new Date(`${localDay(now)}T00:00`).getTime()) / 86400000
+  );
+  if (days < 0) return { text: `${-days}d overdue`, urgent: true, overdue: true };
+  if (days === 0) return { text: "Today", urgent: true, overdue: false };
+  if (days === 1) return { text: "Tomorrow", urgent: true, overdue: false };
+  return { text: `${days}d`, urgent: false, overdue: false };
+};
 
 /** "1 hour before", "30 minutes before", "1 hour 15 minutes before" or "At the time". */
 export const remindText = (minutes: number): string => {

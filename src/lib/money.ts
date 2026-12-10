@@ -8,7 +8,7 @@
 // Same operation model as goals and habits: one change touches one record, and
 // every operation can be sent again safely.
 
-export type Cycle = "weekly" | "monthly" | "quarterly" | "yearly" | "custom";
+export type Cycle = "weekly" | "fourweekly" | "monthly" | "quarterly" | "yearly" | "custom";
 export type Status = "active" | "paused" | "cancelled";
 export type Verdict = "keep" | "unsure" | "cut";
 
@@ -57,6 +57,8 @@ export const CARD_COLOURS = ["cyan", "emerald", "purple", "orange", "pink", "yel
 
 export const CYCLES: { value: Cycle; label: string; perYear: number }[] = [
   { value: "weekly", label: "Weekly", perYear: 52 },
+  // Gyms such as Basic-Fit: 13 charges a year, a couple of days earlier each month.
+  { value: "fourweekly", label: "Every 4 weeks", perYear: 13 },
   { value: "monthly", label: "Monthly", perYear: 12 },
   { value: "quarterly", label: "Quarterly", perYear: 4 },
   { value: "yearly", label: "Yearly", perYear: 1 },
@@ -313,6 +315,8 @@ const step = (e: Expense, date: string): string => {
   switch (e.cycle) {
     case "weekly":
       return addDays(date, 7);
+    case "fourweekly":
+      return addDays(date, 28);
     case "quarterly":
       return addMonths(date, 3);
     case "yearly":
@@ -354,6 +358,7 @@ export function chargesBetween(e: Expense, from: string, to: string): string[] {
 
 const PER_YEAR: Record<Exclude<Cycle, "custom">, number> = {
   weekly: 52,
+  fourweekly: 13,
   monthly: 12,
   quarterly: 4,
   yearly: 1,
@@ -611,7 +616,7 @@ const monthsApart = (from: string, to: string): number => {
 export function chargesInPeriod(e: Expense, from: string, to: string): string[] {
   if (e.status !== "active") return [];
   const months = e.cycle === "monthly" ? 1 : e.cycle === "quarterly" ? 3 : e.cycle === "yearly" ? 12 : 0;
-  const days = e.cycle === "weekly" ? 7 : Math.max(1, e.everyDays ?? 30);
+  const days = e.cycle === "weekly" ? 7 : e.cycle === "fourweekly" ? 28 : Math.max(1, e.everyDays ?? 30);
   // Each date is worked out from the anchor itself, so the 31st stays the 31st.
   const at = (k: number) => (months ? addMonths(e.anchor, k * months) : addDays(e.anchor, k * days));
   let k = months
@@ -878,6 +883,8 @@ export function scheduleLabel(e: Expense): string {
       return `yearly on ${shortDate(e.anchor)}`;
     case "weekly":
       return `weekly on ${d.toLocaleDateString([], { weekday: "long" })}s`;
+    case "fourweekly":
+      return `every 4 weeks, on ${d.toLocaleDateString([], { weekday: "long" })}s`;
     case "quarterly":
       return "every 3 months";
     default:
