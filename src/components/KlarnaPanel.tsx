@@ -133,7 +133,7 @@ export function KlarnaPanel({
   const shown = showAll ? payments : payments.slice(0, RECENT);
 
   return (
-    <div className="mt-3 p-4 border border-pink-500/25 bg-pink-500/[0.03]">
+    <div className="p-4 border border-pink-500/25 bg-pink-500/[0.03]">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <BrandIcon look={KLARNA} size="sm" />
         <span className="text-xs font-black uppercase tracking-[0.2em] text-pink-300">Klarna</span>

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Wallet, Plus, Pencil, Trash2, Lock, PiggyBank, Repeat, CalendarClock, ChevronDown, type LucideIcon } from "lucide-react";
+import { Wallet, Plus, Pencil, Trash2, Lock, PiggyBank, Repeat, CalendarClock, ChevronDown, BellRing, Receipt, type LucideIcon } from "lucide-react";
 import {
   type Budget, type BudgetOp, type Expense, type ExpenseOp, type ExpensePatch, type KlarnaMonth, type KlarnaPayment,
   type KlarnaPaymentOp, type Spend, type SpendOp,
@@ -14,6 +14,7 @@ import { useOpSync, type SyncState } from "@/lib/useOpSync";
 import { SubscriptionForm } from "@/components/SubscriptionForm";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
 import { NextPayment, UpcomingList } from "@/components/UpcomingPayments";
+import { PaymentCalendar } from "@/components/PaymentCalendar";
 import { KlarnaPanel } from "@/components/KlarnaPanel";
 import { KlarnaPaymentForm, type MonthChoice } from "@/components/KlarnaPaymentForm";
 import { KlarnaTotalForm } from "@/components/KlarnaTotalForm";
@@ -38,6 +39,8 @@ const worst = (...states: SyncState[]) =>
 const RECENT = 6;
 /** How far ahead "to be paid" looks. */
 const AHEAD_DAYS = 30;
+/** Every section after the first, set apart by a rule. */
+const SECTION = "mb-12 pt-10 border-t border-zinc-800/70";
 
 const addButton =
   "w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 border border-cyan-500/30 text-cyan-400 text-xs font-black uppercase tracking-wider hover:bg-cyan-500/10 transition-colors";
@@ -287,59 +290,81 @@ export default function SpendPage() {
           </div>
         ) : (
           <>
-            {/* THE CLOSEST PAYMENT */}
-            {upcoming[0] && (
-              <section className="mb-10">
-                <NextPayment charge={upcoming[0]} today={today} />
-              </section>
-            )}
-
-            {/* MONTHLY BUDGET */}
+            {/* TO BE PAID: this month and next on a calendar, then the list */}
             <section className="mb-12">
               <Heading
-                icon={PiggyBank}
-                title="Monthly budget"
-                note={plan && `${shortDate(plan.start)} – ${shortDate(plan.end)} · payday ${whenLabel(plan.nextPayday, today)}`}
-              >
-                {budget && (
-                  <button
-                    onClick={() => setBudgetOpen(true)}
-                    aria-label="Edit budget"
-                    className="ml-auto p-1.5 text-zinc-600 hover:text-cyan-400 transition-colors"
+                icon={CalendarClock}
+                title="To be paid"
+                note={upcoming.length > 0 && `${sumByCurrency(upcoming.map((c) => c.expense))} in the next ${AHEAD_DAYS} days`}
+              />
+              <PaymentCalendar subscriptions={active} today={today} />
+              <div className="mt-4">
+                <UpcomingList charges={upcoming} today={today} />
+              </div>
+            </section>
+
+            {/* MONTHLY BUDGET AND THE NEXT PAYMENT, side by side */}
+            <section className={SECTION}>
+              <div className="grid gap-8 md:gap-6 md:grid-cols-2">
+                <div className="min-w-0 flex flex-col">
+                  <Heading
+                    icon={PiggyBank}
+                    title="Monthly budget"
+                    note={plan && `${shortDate(plan.start)} – ${shortDate(plan.end)} · payday ${whenLabel(plan.nextPayday, today)}`}
                   >
-                    <Pencil size={14} />
-                  </button>
-                )}
-              </Heading>
+                    {budget && (
+                      <button
+                        onClick={() => setBudgetOpen(true)}
+                        aria-label="Edit budget"
+                        className="ml-auto p-1.5 text-zinc-600 hover:text-cyan-400 transition-colors"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    )}
+                  </Heading>
 
-              {!plan || !budget ? (
-                <button
-                  onClick={() => setBudgetOpen(true)}
-                  className="group w-full p-8 border border-dashed border-zinc-800 hover:border-cyan-500/40 text-center transition-colors"
-                >
-                  <PiggyBank size={24} className="mx-auto mb-3 text-zinc-700 group-hover:text-cyan-400 transition-colors" />
-                  <p className="text-zinc-500 text-xs font-black uppercase tracking-wider">Set your monthly budget</p>
-                </button>
-              ) : (
-                <div className="p-4 sm:p-5 border border-zinc-800 bg-[#0a0a0a]">
-                  <Line label="Budget" value={eur(plan.income)} />
-                  <Line label="Subscriptions" value={`− ${eur(plan.subscriptions)}`} />
-                  {plan.klarnaBack > 0 && <Line label="Klarna from last month" value={`− ${eur(plan.klarnaBack)}`} />}
-                  {plan.klarnaEarly > 0 && <Line label="Klarna paid early" value={`− ${eur(plan.klarnaEarly)}`} />}
-                  <Line label="Spent" value={`− ${eur(plan.spent)}`} />
-                  <div className="flex items-baseline justify-between gap-4 border-t border-zinc-800 mt-3 pt-3">
-                    <span className="text-xs font-black uppercase tracking-wider text-zinc-300">Left</span>
-                    <span className={`text-3xl font-black whitespace-nowrap ${plan.left < 0 ? "text-red-400" : "text-cyan-400"}`}>
-                      {eur(plan.left)}
-                    </span>
-                  </div>
-                  <div className="h-1.5 mt-3 bg-zinc-900 overflow-hidden" title={`${Math.round(used)}% of the budget gone`}>
-                    <div className={`h-full ${plan.left < 0 ? "bg-red-400" : "bg-cyan-400"}`} style={{ width: `${used}%` }} />
-                  </div>
-                  {foreign && <p className="text-[10px] text-zinc-700 mt-2">Subscriptions not in euro are left out of this.</p>}
+                  {!plan || !budget ? (
+                    <button
+                      onClick={() => setBudgetOpen(true)}
+                      className="group w-full p-8 border border-dashed border-zinc-800 hover:border-cyan-500/40 text-center transition-colors"
+                    >
+                      <PiggyBank size={24} className="mx-auto mb-3 text-zinc-700 group-hover:text-cyan-400 transition-colors" />
+                      <p className="text-zinc-500 text-xs font-black uppercase tracking-wider">Set your monthly budget</p>
+                    </button>
+                  ) : (
+                    <div className="flex-1 p-4 sm:p-5 border border-zinc-800 bg-[#0a0a0a]">
+                      <Line label="Budget" value={eur(plan.income)} />
+                      <Line label="Subscriptions" value={`− ${eur(plan.subscriptions)}`} />
+                      {plan.klarnaBack > 0 && <Line label="Klarna from last month" value={`− ${eur(plan.klarnaBack)}`} />}
+                      {plan.klarnaEarly > 0 && <Line label="Klarna paid early" value={`− ${eur(plan.klarnaEarly)}`} />}
+                      <Line label="Spent" value={`− ${eur(plan.spent)}`} />
+                      <div className="flex items-baseline justify-between gap-4 border-t border-zinc-800 mt-3 pt-3">
+                        <span className="text-xs font-black uppercase tracking-wider text-zinc-300">Left</span>
+                        <span className={`text-3xl font-black whitespace-nowrap ${plan.left < 0 ? "text-red-400" : "text-cyan-400"}`}>
+                          {eur(plan.left)}
+                        </span>
+                      </div>
+                      <div className="h-1.5 mt-3 bg-zinc-900 overflow-hidden" title={`${Math.round(used)}% of the budget gone`}>
+                        <div className={`h-full ${plan.left < 0 ? "bg-red-400" : "bg-cyan-400"}`} style={{ width: `${used}%` }} />
+                      </div>
+                      {foreign && <p className="text-[10px] text-zinc-700 mt-2">Subscriptions not in euro are left out of this.</p>}
+                    </div>
+                  )}
+
                 </div>
-              )}
+                {upcoming[0] && (
+                  <div className="min-w-0 flex flex-col">
+                    <Heading icon={BellRing} title="Next payment" />
+                    <div className="flex-1">
+                      <NextPayment charge={upcoming[0]} today={today} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
 
+            {/* KLARNA */}
+            <section className={SECTION}>
               <KlarnaPanel
                 current={klarna.current}
                 last={klarna.last}
@@ -354,8 +379,12 @@ export default function SpendPage() {
                 onDeletePayment={deletePayment}
                 onEditPurchase={setSpendEditing}
               />
+            </section>
 
-              <div className="mt-6">
+            {/* EXPENSES */}
+            <section className={SECTION}>
+              <Heading icon={Receipt} title="Expenses" note={`${shortDate(period.start)} – ${shortDate(period.end)}`} />
+              <div>
                 <button onClick={() => setSpendAdding(true)} className={addButton}>
                   <Plus size={14} /> Add expense
                 </button>
@@ -410,18 +439,8 @@ export default function SpendPage() {
               )}
             </section>
 
-            {/* TO BE PAID */}
-            <section className="mb-12">
-              <Heading
-                icon={CalendarClock}
-                title="To be paid"
-                note={upcoming.length > 0 && `${sumByCurrency(upcoming.map((c) => c.expense))} in the next ${AHEAD_DAYS} days`}
-              />
-              <UpcomingList charges={upcoming} today={today} payday={plan?.nextPayday ?? null} />
-            </section>
-
-            {/* SUBSCRIPTIONS */}
-            <section className="mb-12">
+            {/* SUBSCRIPTIONS: adding and changing them */}
+            <section className={SECTION}>
               <Heading
                 icon={Repeat}
                 title="Subscriptions"

@@ -1,7 +1,7 @@
 "use client";
 
 // What is about to be charged: the next payment on its own, big, and below it
-// everything due in the next 30 days, with payday marked where it falls.
+// everything due in the next 30 days, split where the next month starts.
 
 import { Fragment } from "react";
 import { type Expense, dayDate, formatMoney, whenLabel } from "@/lib/money";
@@ -19,16 +19,13 @@ export function NextPayment({ charge, today }: { charge: Charge; today: string }
   const look = brandLook(e.name, e.category);
   return (
     <div
-      className="relative overflow-hidden border p-4 sm:p-5"
+      className="relative overflow-hidden border p-4 sm:p-5 h-full"
       style={{
         borderColor: tint(look.color, 0.45),
         backgroundImage: `linear-gradient(135deg, ${tint(look.color, 0.2)}, transparent 65%)`,
       }}
     >
-      <div className="text-[10px] font-black uppercase tracking-[0.2em]" style={{ color: look.color }}>
-        Next payment
-      </div>
-      <div className="flex items-center gap-3 sm:gap-4 mt-3">
+      <div className="flex items-center gap-3 sm:gap-4">
         <BrandIcon look={look} />
         <div className="min-w-0 flex-1">
           <div className="text-lg sm:text-xl font-black text-white leading-tight wrap-break-word">{e.name}</div>
@@ -46,12 +43,15 @@ export function NextPayment({ charge, today }: { charge: Charge; today: string }
 }
 
 /** Every charge in the window, soonest first. */
-export function UpcomingList({ charges, today, payday }: { charges: Charge[]; today: string; payday: string | null }) {
+export function UpcomingList({ charges, today }: { charges: Charge[]; today: string }) {
   if (charges.length === 0) {
     return <p className="text-[11px] text-zinc-700 uppercase tracking-wider">Nothing to pay in the next 30 days</p>;
   }
-  // Payday goes before the first charge that falls on or after it.
-  const paydayAt = payday ? charges.findIndex((c) => c.date >= payday) : -1;
+  // The first of next month goes before the first charge that falls in it.
+  const [y, m] = today.split("-").map(Number);
+  const first = new Date(y, m, 1);
+  const nextMonth = `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-01`;
+  const splitAt = charges.findIndex((c) => c.date >= nextMonth);
 
   return (
     <div className="space-y-1">
@@ -60,11 +60,11 @@ export function UpcomingList({ charges, today, payday }: { charges: Charge[]; to
         const d = new Date(`${c.date}T00:00:00`);
         return (
           <Fragment key={`${c.expense.id}:${c.date}`}>
-            {i === paydayAt && payday && (
+            {i === splitAt && i > 0 && (
               <div className="flex items-center gap-3 py-2">
                 <span className="h-px flex-1 bg-cyan-500/30" />
                 <span className="text-[10px] font-black uppercase tracking-wider text-cyan-400 whitespace-nowrap">
-                  Payday · {dayDate(payday)}
+                  Next month · from 1 {first.toLocaleDateString([], { month: "short" })}
                 </span>
                 <span className="h-px flex-1 bg-cyan-500/30" />
               </div>
