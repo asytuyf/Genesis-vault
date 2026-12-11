@@ -3,7 +3,16 @@
 // Add or change one subscription: anything charged again and again, rent included.
 
 import { useState } from "react";
-import { CYCLES, DEFAULT_CURRENCY, type Cycle, type Expense, parseCents, todayLocal } from "@/lib/money";
+import {
+  CYCLES,
+  DEFAULT_CURRENCY,
+  type Cycle,
+  type Expense,
+  chargeTimeline,
+  nextCharge,
+  parseCents,
+  todayLocal,
+} from "@/lib/money";
 import { brandLook } from "@/lib/brands";
 import { BrandIcon } from "@/components/BrandIcon";
 import { MoneySheet, field, hint, label } from "@/components/MoneySheet";
@@ -25,7 +34,10 @@ export function SubscriptionForm({ expense, onSave, onClose }: SubscriptionFormP
   const [currency, setCurrency] = useState(expense?.currency ?? DEFAULT_CURRENCY);
   const [cycle, setCycle] = useState<Cycle>(expense?.cycle ?? "monthly");
   const [everyDays, setEveryDays] = useState(String(expense?.everyDays ?? 30));
-  const [anchor, setAnchor] = useState(expense?.anchor ?? todayLocal());
+  // Opens on the real next charge, not the first date it was ever entered with.
+  const [anchor, setAnchor] = useState(() =>
+    expense ? (expense.status === "cancelled" ? expense.anchor : nextCharge({ ...expense, status: "active" })) : todayLocal()
+  );
   const [category, setCategory] = useState(expense?.category ?? "");
   const [paying, setPaying] = useState(expense?.status !== "paused");
   const [trialEndsAt, setTrialEndsAt] = useState(expense?.trialEndsAt ?? "");
@@ -140,6 +152,8 @@ export function SubscriptionForm({ expense, onSave, onClose }: SubscriptionFormP
         </div>
       )}
 
+      <ChargePreview cycle={cycle} everyDays={everyDays} anchor={anchor} />
+
       <div>
         <label className={label}>Category (optional)</label>
         <input
@@ -195,5 +209,47 @@ export function SubscriptionForm({ expense, onSave, onClose }: SubscriptionFormP
         />
       </div>
     </MoneySheet>
+  );
+}
+
+const dayText = (date: string) =>
+  new Date(`${date}T00:00:00`).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "2-digit" });
+
+/** The charges before and after today, so a schedule can be checked as it is set. */
+function ChargePreview({ cycle, everyDays, anchor }: { cycle: Cycle; everyDays: string; anchor: string }) {
+  const today = todayLocal();
+  const { past, next } = chargeTimeline(
+    {
+      id: "preview",
+      name: "",
+      amount: 0,
+      currency: DEFAULT_CURRENCY,
+      cycle,
+      everyDays: Math.max(1, Number(everyDays) || 30),
+      anchor,
+      status: "active",
+    },
+    today
+  );
+  const column = (title: string, dates: string[], tone: string) => (
+    <div className="min-w-0">
+      <p className="text-[9px] font-black uppercase tracking-wider text-zinc-600 mb-1">{title}</p>
+      <ul className="space-y-1">
+        {dates.map((d, i) => (
+          <li key={d} className={`text-[11px] font-mono tabular-nums ${i === 0 && tone ? tone : "text-zinc-500"}`}>
+            {dayText(d)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  return (
+    <div>
+      <label className={label}>Check the dates</label>
+      <div className="grid grid-cols-2 gap-3 border border-zinc-800 bg-zinc-900/40 p-3">
+        {column("Before", past, "")}
+        {column("Coming", next, "text-cyan-400")}
+      </div>
+    </div>
   );
 }

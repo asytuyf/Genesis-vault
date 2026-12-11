@@ -632,6 +632,23 @@ export function chargesInPeriod(e: Expense, from: string, to: string): string[] 
   return out;
 }
 
+/**
+ * The last few charges before today and the next few from today, for checking
+ * a schedule while it is being set up. Counts as if it were being paid now.
+ */
+export function chargeTimeline(
+  e: Expense,
+  today: string = todayLocal(),
+  before = 3,
+  after = 4
+): { past: string[]; next: string[] } {
+  const all = chargesInPeriod({ ...e, status: "active", trialEndsAt: undefined }, addMonths(today, -40), addMonths(today, 40));
+  return {
+    past: all.filter((d) => d < today).slice(-before),
+    next: all.filter((d) => d >= today).slice(0, after),
+  };
+}
+
 /** Payday in a month (0-based, may run past December), held to the month's last day. */
 const paydayIn = (year: number, month: number, payday: number): string => {
   const first = new Date(year, month, 1);
