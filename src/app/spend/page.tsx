@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Wallet, Plus, Pencil, Trash2, Lock, PiggyBank, Repeat, CalendarClock, ChevronDown, BellRing, Receipt, type LucideIcon } from "lucide-react";
+import { Wallet, Plus, Pencil, Trash2, Lock, PiggyBank, Repeat, CalendarClock, ChevronDown, BellRing, type LucideIcon } from "lucide-react";
 import {
   type Budget, type BudgetOp, type Expense, type ExpenseOp, type ExpensePatch, type KlarnaMonth, type KlarnaPayment,
   type KlarnaPaymentOp, type Spend, type SpendOp,
@@ -305,7 +305,7 @@ export default function SpendPage() {
 
             {/* MONTHLY BUDGET AND THE NEXT PAYMENT, side by side */}
             <section className={SECTION}>
-              <div className="grid gap-8 md:gap-6 md:grid-cols-2">
+              <div className="grid gap-8 md:gap-6 md:grid-cols-2 md:items-start">
                 <div className="min-w-0 flex flex-col">
                   <Heading
                     icon={PiggyBank}
@@ -332,7 +332,7 @@ export default function SpendPage() {
                       <p className="text-zinc-500 text-xs font-black uppercase tracking-wider">Set your monthly budget</p>
                     </button>
                   ) : (
-                    <div className="flex-1 p-4 sm:p-5 border border-zinc-800 bg-[#0a0a0a]">
+                    <div className="p-4 sm:p-5 border border-zinc-800 bg-[#0a0a0a]">
                       <Line label="Budget" value={eur(plan.income)} />
                       <Line label="Subscriptions" value={`− ${eur(plan.subscriptions)}`} />
                       {plan.klarnaBack > 0 && <Line label="Klarna from last month" value={`− ${eur(plan.klarnaBack)}`} />}
@@ -348,9 +348,60 @@ export default function SpendPage() {
                         <div className={`h-full ${plan.left < 0 ? "bg-red-400" : "bg-cyan-400"}`} style={{ width: `${used}%` }} />
                       </div>
                       {foreign && <p className="text-[10px] text-zinc-700 mt-2">Subscriptions not in euro are left out of this.</p>}
+                      <button onClick={() => setSpendAdding(true)} className={`${addButton} mt-4 sm:w-full`}>
+                        <Plus size={14} /> Add expense
+                      </button>
                     </div>
                   )}
 
+
+                  {listedSpending.length === 0 ? (
+                    <p className="mt-4 text-[11px] text-zinc-700 uppercase tracking-wider">No expenses yet this month</p>
+                  ) : (
+                    <div className="mt-4 space-y-1">
+                      {shownSpending.map((s) => (
+                        <div key={s.id} className="flex items-center gap-3 p-3 border border-zinc-900 bg-black/40">
+                          <button
+                            onClick={() => setSpendEditing(s)}
+                            aria-label={`Edit ${s.where}`}
+                            className="min-w-0 flex-1 text-left group"
+                          >
+                            <span className="block text-sm text-zinc-300 group-hover:text-white leading-snug wrap-break-word transition-colors">
+                              {s.where}
+                            </span>
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-[10px] uppercase tracking-wider text-zinc-600">
+                              {shortDate(s.date)}
+                              {s.klarna && (
+                                <span className="px-1.5 border border-pink-500/30 text-pink-400 font-black">
+                                  Klarna
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                          <span className="text-sm font-black text-zinc-200 whitespace-nowrap">{eur(s.amount)}</span>
+                          <button
+                            onClick={() =>
+                              confirmId === `s${s.id}` ? queueSpendOps([{ type: "remove", id: s.id }]) : setConfirmId(`s${s.id}`)
+                            }
+                            onBlur={() => setConfirmId((id) => (id === `s${s.id}` ? null : id))}
+                            aria-label={confirmId === `s${s.id}` ? "Tap again to delete" : "Delete"}
+                            className={`shrink-0 p-1.5 transition-colors ${confirmId === `s${s.id}` ? "text-red-400" : "text-zinc-700 hover:text-red-400"}`}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      ))}
+                      {listedSpending.length > RECENT && (
+                        <button
+                          onClick={() => setShowAllSpending(!showAllSpending)}
+                          className="inline-flex items-center gap-1.5 pt-2 text-[10px] font-black uppercase tracking-wider text-zinc-600 hover:text-zinc-400 transition-colors"
+                        >
+                          <ChevronDown size={12} className={`transition-transform ${showAllSpending ? "rotate-180" : ""}`} />
+                          {showAllSpending ? "Show fewer" : `Show all ${listedSpending.length}`}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 {upcoming[0] && (
                   <div className="min-w-0 flex flex-col">
@@ -379,64 +430,6 @@ export default function SpendPage() {
                 onDeletePayment={deletePayment}
                 onEditPurchase={setSpendEditing}
               />
-            </section>
-
-            {/* EXPENSES */}
-            <section className={SECTION}>
-              <Heading icon={Receipt} title="Expenses" note={`${shortDate(period.start)} – ${shortDate(period.end)}`} />
-              <div>
-                <button onClick={() => setSpendAdding(true)} className={addButton}>
-                  <Plus size={14} /> Add expense
-                </button>
-              </div>
-
-              {listedSpending.length === 0 ? (
-                <p className="mt-4 text-[11px] text-zinc-700 uppercase tracking-wider">No expenses yet this month</p>
-              ) : (
-                <div className="mt-4 space-y-1">
-                  {shownSpending.map((s) => (
-                    <div key={s.id} className="flex items-center gap-3 p-3 border border-zinc-900 bg-black/40">
-                      <button
-                        onClick={() => setSpendEditing(s)}
-                        aria-label={`Edit ${s.where}`}
-                        className="min-w-0 flex-1 text-left group"
-                      >
-                        <span className="block text-sm text-zinc-300 group-hover:text-white leading-snug wrap-break-word transition-colors">
-                          {s.where}
-                        </span>
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-[10px] uppercase tracking-wider text-zinc-600">
-                          {shortDate(s.date)}
-                          {s.klarna && (
-                            <span className="px-1.5 border border-pink-500/30 text-pink-400 font-black">
-                              Klarna
-                            </span>
-                          )}
-                        </span>
-                      </button>
-                      <span className="text-sm font-black text-zinc-200 whitespace-nowrap">{eur(s.amount)}</span>
-                      <button
-                        onClick={() =>
-                          confirmId === `s${s.id}` ? queueSpendOps([{ type: "remove", id: s.id }]) : setConfirmId(`s${s.id}`)
-                        }
-                        onBlur={() => setConfirmId((id) => (id === `s${s.id}` ? null : id))}
-                        aria-label={confirmId === `s${s.id}` ? "Tap again to delete" : "Delete"}
-                        className={`shrink-0 p-1.5 transition-colors ${confirmId === `s${s.id}` ? "text-red-400" : "text-zinc-700 hover:text-red-400"}`}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  ))}
-                  {listedSpending.length > RECENT && (
-                    <button
-                      onClick={() => setShowAllSpending(!showAllSpending)}
-                      className="inline-flex items-center gap-1.5 pt-2 text-[10px] font-black uppercase tracking-wider text-zinc-600 hover:text-zinc-400 transition-colors"
-                    >
-                      <ChevronDown size={12} className={`transition-transform ${showAllSpending ? "rotate-180" : ""}`} />
-                      {showAllSpending ? "Show fewer" : `Show all ${listedSpending.length}`}
-                    </button>
-                  )}
-                </div>
-              )}
             </section>
 
             {/* SUBSCRIPTIONS: adding and changing them */}

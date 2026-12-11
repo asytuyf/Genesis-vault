@@ -1,9 +1,10 @@
 "use client";
 
-// This month and next as two small calendars, each day a subscription is
-// charged lit in that subscription's colour.
+// A month calendar, each day a subscription is charged lit up in that
+// subscription's colour.
 
 import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type Expense, chargesInPeriod, dayDate, formatMoney, todayLocal } from "@/lib/money";
 import { brandLook, tint } from "@/lib/brands";
 import { BrandIcon } from "@/components/BrandIcon";
@@ -34,12 +35,10 @@ function Month({
   const days = new Date(year, month + 1, 0).getDate();
   // Weeks start on Monday.
   const lead = (first.getDay() + 6) % 7;
-  const title = first.toLocaleDateString([], { month: "long", year: "numeric" });
 
   return (
     <div className="min-w-0">
-      <div className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 mb-2">{title}</div>
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
         {WEEKDAYS.map((w, i) => (
           <div key={i} className="text-center text-[9px] font-black text-zinc-700 pb-1">
             {w}
@@ -51,9 +50,17 @@ function Month({
         {Array.from({ length: days }, (_, i) => {
           const day = keyOf(year, month, i + 1);
           const charges = byDay.get(day) ?? [];
-          const color = charges[0] ? brandLook(charges[0].expense.name, charges[0].expense.category).color : null;
+          const colors = charges.map((c) => brandLook(c.expense.name, c.expense.category).color);
+          const color = colors[0] ?? null;
           const past = day < today;
           const isToday = day === today;
+          // Two on one day share the square, split down the middle.
+          const fill =
+            colors.length > 1
+              ? `linear-gradient(135deg, ${colors.map((c, k) => `${tint(c, 0.85)} ${(k / colors.length) * 100}% ${((k + 1) / colors.length) * 100}%`).join(", ")})`
+              : color
+                ? `radial-gradient(circle at 50% 40%, ${tint(color, 0.95)}, ${tint(color, 0.7)})`
+                : undefined;
           return (
             <button
               key={day}
@@ -61,28 +68,21 @@ function Month({
               disabled={charges.length === 0}
               onClick={() => onPick(day)}
               title={charges.map((c) => c.expense.name).join(", ") || undefined}
-              className={`relative aspect-square flex flex-col items-center justify-center border text-[11px] font-bold tabular-nums transition-colors ${
-                past ? "opacity-40" : ""
-              } ${charges.length ? "cursor-pointer" : "cursor-default"} ${
-                isToday ? "text-white" : charges.length ? "text-zinc-100" : "text-zinc-600"
+              className={`aspect-square flex items-center justify-center border text-xs sm:text-sm font-black tabular-nums transition-all ${
+                charges.length ? "cursor-pointer hover:scale-105" : "cursor-default"
+              } ${past && charges.length ? "opacity-50" : ""} ${
+                color ? "text-black" : isToday ? "text-white" : past ? "text-zinc-700" : "text-zinc-500"
               }`}
               style={{
-                borderColor: picked === day ? "#fff" : color ? tint(color, 0.55) : isToday ? "#52525b" : "#18181b",
-                backgroundColor: color ? tint(color, 0.18) : "transparent",
+                borderColor: picked === day ? "#fff" : color ?? (isToday ? "#a1a1aa" : "#1c1c1f"),
+                backgroundImage: fill,
+                // The glow: a soft halo around the square, like a lit sign.
+                boxShadow: color
+                  ? `0 0 ${past ? 6 : 14}px ${tint(color, past ? 0.35 : 0.7)}, 0 0 ${past ? 12 : 30}px ${tint(color, past ? 0.15 : 0.35)}, inset 0 0 8px rgba(255,255,255,0.25)`
+                  : undefined,
               }}
             >
               {i + 1}
-              {charges.length > 0 && (
-                <span className="absolute bottom-[3px] flex gap-[2px]">
-                  {charges.slice(0, 3).map((c) => (
-                    <span
-                      key={c.expense.id}
-                      className="w-1 h-1 rounded-full"
-                      style={{ backgroundColor: brandLook(c.expense.name, c.expense.category).color }}
-                    />
-                  ))}
-                </span>
-              )}
             </button>
           );
         })}
@@ -91,12 +91,16 @@ function Month({
   );
 }
 
-/** This month and next, with every charge marked on its day. Tap a day to see what it is. */
+/** One month at a time, every charge lit on its day. Arrows move between months; tap a day to see what it is. */
 export function PaymentCalendar({ subscriptions, today = todayLocal() }: { subscriptions: Expense[]; today?: string }) {
+  const [offset, setOffset] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
-  const [y, m] = today.split("-").map(Number);
-  const start = keyOf(y, m - 1, 1);
-  const end = keyOf(new Date(y, m + 1, 0).getFullYear(), new Date(y, m + 1, 0).getMonth(), new Date(y, m + 1, 0).getDate());
+  const [ty, tm] = today.split("-").map(Number);
+  const shownMonth = new Date(ty, tm - 1 + offset, 1);
+  const y = shownMonth.getFullYear();
+  const m = shownMonth.getMonth();
+  const start = keyOf(y, m, 1);
+  const end = keyOf(y, m, new Date(y, m + 1, 0).getDate());
 
   const byDay = new Map<string, Charge[]>();
   for (const e of subscriptions) {
@@ -105,21 +109,32 @@ export function PaymentCalendar({ subscriptions, today = todayLocal() }: { subsc
     }
   }
   const shown = picked ? byDay.get(picked) ?? [] : [];
-  const next = new Date(y, m, 1);
+  const go = (by: number) => {
+    setOffset(offset + by);
+    setPicked(null);
+  };
+  const arrow = "p-1.5 border border-zinc-800 text-zinc-500 hover:text-cyan-400 hover:border-cyan-500/40 transition-colors";
 
   return (
     <div className="p-4 sm:p-5 border border-zinc-800 bg-[#0a0a0a]">
-      <div className="grid gap-6 md:grid-cols-2">
-        <Month year={y} month={m - 1} today={today} byDay={byDay} picked={picked} onPick={(d) => setPicked(d === picked ? null : d)} />
-        <Month
-          year={next.getFullYear()}
-          month={next.getMonth()}
-          today={today}
-          byDay={byDay}
-          picked={picked}
-          onPick={(d) => setPicked(d === picked ? null : d)}
-        />
+      <div className="flex items-center gap-2 mb-4">
+        <button type="button" onClick={() => go(-1)} aria-label="Previous month" className={arrow}>
+          <ChevronLeft size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={() => go(-offset)}
+          disabled={offset === 0}
+          className="flex-1 text-center text-xs font-black uppercase tracking-[0.2em] text-zinc-300 disabled:cursor-default"
+          title={offset === 0 ? undefined : "Back to this month"}
+        >
+          {shownMonth.toLocaleDateString([], { month: "long", year: "numeric" })}
+        </button>
+        <button type="button" onClick={() => go(1)} aria-label="Next month" className={arrow}>
+          <ChevronRight size={14} />
+        </button>
       </div>
+      <Month year={y} month={m} today={today} byDay={byDay} picked={picked} onPick={(d) => setPicked(d === picked ? null : d)} />
       {picked && shown.length > 0 && (
         <div className="mt-4 pt-4 border-t border-zinc-900 space-y-2">
           <div className="text-[10px] font-black uppercase tracking-wider text-zinc-500">{dayDate(picked)}</div>
