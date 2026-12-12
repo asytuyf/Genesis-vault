@@ -88,5 +88,11 @@
     "cat": "macOS",
     "desc": "Types a tilde ~ on a Mac, handy for paths in the terminal like cd ~/Documents.",
     "date": "2026-12-09"
+  },
+  {
+    "cmd": "cmd + shift + V",
+    "cat": "macOS",
+    "desc": "With Raycast, pastes from your clipboard history in order: press it again and again to paste the next older copy each time.",
+    "date": "2026-12-12"
   }
 ]
