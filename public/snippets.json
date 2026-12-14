@@ -100,5 +100,11 @@
     "cat": "Windows",
     "desc": "With Seelen UI on Windows, middle-clicking an app's logo in the taskbar opens a new window of that app, even when it's already running.",
     "date": "2026-12-13"
+  },
+  {
+    "cmd": "win + shift + W",
+    "cat": "Windows",
+    "desc": "Opens the wallpaper picker to change your desktop wallpaper (Seelen UI on Windows).",
+    "date": "2026-12-14"
   }
 ]
