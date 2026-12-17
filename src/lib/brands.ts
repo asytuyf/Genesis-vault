@@ -87,6 +87,8 @@ const BRANDS: [RegExp, BrandLook][] = [
   [/uber\s*eats/, { icon: "ubereats", color: "#06C167" }],
   [/uber/, { icon: "uber", color: LIGHT }],
   [/deliveroo/, { icon: "deliveroo", color: "#00CCBC" }],
+  // Wolt+ and the like. Simple Icons has no Wolt logo, so its W in Wolt blue.
+  [/wolt/, { letter: "W", color: "#009DE0" }],
   [/revolut/, { icon: "revolut", color: LIGHT }],
   [/n26/, { icon: "n26", color: "#48AC98" }],
   [/paypal/, { icon: "paypal", color: "#009CDE" }],
