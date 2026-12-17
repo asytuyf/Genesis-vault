@@ -2,8 +2,9 @@
 // picked from its name. "Netflix" gets the Netflix logo in Netflix red, "Rent"
 // gets a house, and anything unknown gets its first letter in a steady colour.
 //
-// Logos come from Simple Icons (CC0) and live in /public/brands, so nothing is
-// fetched from anyone else and the list of what you pay for stays with you.
+// Logos come from Simple Icons (CC0), Wolt's from Arcticons (CC BY-SA 4.0),
+// and live in /public/brands, so nothing is fetched from anyone else and the
+// list of what you pay for stays with you.
 
 export type Glyph =
   | "home" | "phone" | "wifi" | "gym" | "shield" | "zap" | "flame" | "drop" | "train" | "bus" | "car"
@@ -87,8 +88,8 @@ const BRANDS: [RegExp, BrandLook][] = [
   [/uber\s*eats/, { icon: "ubereats", color: "#06C167" }],
   [/uber/, { icon: "uber", color: LIGHT }],
   [/deliveroo/, { icon: "deliveroo", color: "#00CCBC" }],
-  // Wolt+ and the like. Simple Icons has no Wolt logo, so its W in Wolt blue.
-  [/wolt/, { letter: "W", color: "#009DE0" }],
+  // Simple Icons has no Wolt logo: this one is from Arcticons (CC BY-SA 4.0).
+  [/wolt/, { icon: "wolt", color: "#009DE0" }],
   [/revolut/, { icon: "revolut", color: LIGHT }],
   [/n26/, { icon: "n26", color: "#48AC98" }],
   [/paypal/, { icon: "paypal", color: "#009CDE" }],

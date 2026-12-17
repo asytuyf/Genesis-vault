@@ -27,7 +27,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    if (!checkPassword(body?.password)) {
+    // The key comes in the body from the page, or in the same header the
+    // reading side uses, for a script or tool that keeps it out of the body.
+    const key = typeof body?.password === 'string' && body.password ? body.password : req.headers.get('x-admin-key');
+    if (!checkPassword(key)) {
       return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
     }
     if (!Array.isArray(body?.ops)) {
