@@ -2,9 +2,46 @@ import { NextResponse } from 'next/server';
 import { applyExpenseOps, isExpenseOp, type Expense, type ExpenseOp } from '@/lib/money';
 import { readList, writeList, checkPassword } from '@/lib/kv';
 
+/**
+ * Subscriptions added from here rather than the form, each exactly once: the
+ * first time the list is opened with the key after it ships. The ids done are
+ * remembered, so one you delete later stays deleted, and nothing is added when
+ * a subscription of the same name already exists.
+ */
+const SEEDS: Expense[] = [
+  {
+    id: 'wolt-plus',
+    name: 'Wolt+',
+    amount: 999,
+    currency: 'EUR',
+    cycle: 'monthly',
+    anchor: '2027-01-15',
+    category: 'food',
+    status: 'active',
+    url: 'https://wolt.com',
+    notes: 'Wolt+ in Luxembourg. Saved €51.46 with it by 17 Dec 2026.',
+  },
+];
+const SEEDED_KEY = 'money_expenses_seeded';
+
+async function withSeeds(expenses: Expense[]): Promise<Expense[]> {
+  const done = await readList<string>(SEEDED_KEY);
+  const todo = SEEDS.filter((seed) => !done.includes(seed.id));
+  if (todo.length === 0) return expenses;
+
+  const has = (seed: Expense) =>
+    expenses.some((e) => e.id === seed.id || e.name.trim().toLowerCase() === seed.name.toLowerCase());
+  const ops: ExpenseOp[] = todo.filter((seed) => !has(seed)).map((seed) => ({ type: 'add', expense: seed }));
+  const next = ops.length ? applyExpenseOps(expenses, ops) : expenses;
+  if (ops.length) await writeList(KEY, next);
+  await writeList(SEEDED_KEY, [...done, ...todo.map((seed) => seed.id)]);
+  return next;
+}
+
 export const dynamic = 'force-dynamic';
 
 const KEY = 'money_expenses';
+
 
 /**
  * Unlike goals, none of this is public. What you pay, and from which card, is
@@ -16,7 +53,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });
   }
   try {
-    const expenses = await readList<Expense>(KEY);
+    const expenses = await withSeeds(await readList<Expense>(KEY));
     return NextResponse.json(expenses, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('Failed to read expenses:', err);
