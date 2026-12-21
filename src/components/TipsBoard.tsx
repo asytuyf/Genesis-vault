@@ -11,7 +11,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Lightbulb, Pencil, Plus, Search, X } from "lucide-react";
 import { type TrackerTip, type TipOp } from "@/lib/tips";
-import { LinkifiedText } from "@/components/LinkifiedText";
+import { RichText, continueList, FORMAT_HINT } from "@/components/RichText";
 
 const LINK = "text-orange-400 underline decoration-orange-400/40 underline-offset-2 hover:decoration-orange-400 wrap-anywhere";
 /** Past this, a tip folds to a few lines until opened. */
@@ -64,13 +64,17 @@ function TipForm({
           Details <span className="text-zinc-700 normal-case tracking-normal font-normal">(optional)</span>
         </label>
         <textarea
-          placeholder="The answer, a link, or a few lines starting with -"
+          placeholder="The answer, a link, or a list: start a line with * or -"
           value={draft.body}
           rows={3}
           onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-          onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && save()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
+            else continueList(e, (body) => setDraft((d) => ({ ...d, body })));
+          }}
           className="w-full bg-black border border-zinc-800 px-3 py-2.5 text-base md:text-sm text-zinc-200 outline-none focus:border-orange-500 placeholder:text-zinc-700 resize-y min-h-[80px]"
         />
+        <p className="mt-1 text-[10px] text-zinc-600">{FORMAT_HINT}</p>
       </div>
       <div>
         <label className="block text-[10px] font-black uppercase tracking-wider text-zinc-500 mb-1">
@@ -177,11 +181,11 @@ function TipCard({
           <div className="text-sm font-bold text-white leading-snug">{tip.title}</div>
           {tip.body && (
             <div
-              className={`mt-2 text-[12px] md:text-[13px] leading-relaxed text-zinc-400 whitespace-pre-wrap wrap-anywhere ${
-                long && !open ? "line-clamp-5" : ""
+              className={`mt-2 text-[12px] md:text-[13px] leading-relaxed text-zinc-400 ${
+                long && !open ? "max-h-[8.25em] overflow-hidden [mask-image:linear-gradient(to_bottom,black_65%,transparent)]" : ""
               }`}
             >
-              <LinkifiedText text={tip.body} linkClassName={LINK} />
+              <RichText text={tip.body} linkClassName={LINK} />
             </div>
           )}
           {long && (

@@ -5,6 +5,7 @@ import { Plus, X, Lock, Eye } from "lucide-react";
 import { type Goal, hoursFromNow } from "@/lib/goals";
 import { isSaveCombo } from "@/lib/keys";
 import { DateTimeInput } from "@/components/DateTimeInput";
+import { continueList } from "@/components/RichText";
 
 interface AddGoalFormProps {
   /** Hands the new goal to the page, which queues it for saving. */
@@ -93,6 +94,7 @@ export const AddGoalForm = ({ onAdd, onClose }: AddGoalFormProps) => {
                 className="bg-black border border-zinc-800 px-4 py-2.5 text-base outline-none focus:border-emerald-400 text-zinc-300 placeholder:text-zinc-600 resize-none h-20"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                onKeyDown={(e) => continueList(e, setDescription)}
             />
             <input
                 type="text"

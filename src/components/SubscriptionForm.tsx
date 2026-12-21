@@ -17,6 +17,7 @@ import { brandLook } from "@/lib/brands";
 import { BrandIcon } from "@/components/BrandIcon";
 import { MoneySheet, field, hint, label } from "@/components/MoneySheet";
 import { DateTimeInput } from "@/components/DateTimeInput";
+import { continueList, FORMAT_HINT } from "@/components/RichText";
 
 const CURRENCIES = ["EUR", "USD", "GBP"];
 
@@ -206,7 +207,9 @@ export function SubscriptionForm({ expense, onSave, onClose }: SubscriptionFormP
           placeholder="shared with..., cancel by phone"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
+          onKeyDown={(e) => continueList(e, setNotes)}
         />
+        <p className={hint}>{FORMAT_HINT}</p>
       </div>
     </MoneySheet>
   );

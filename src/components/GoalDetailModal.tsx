@@ -18,7 +18,7 @@ import {
 } from "@/lib/goals";
 import { requestNotifPermission } from "@/lib/notify";
 import { isPageKey, isSaveCombo } from "@/lib/keys";
-import { LinkifiedText } from "@/components/LinkifiedText";
+import { RichText, continueList, FORMAT_HINT } from "@/components/RichText";
 import type { SyncState } from "@/lib/useGoalSync";
 import { DeviceReminders } from "@/components/ReminderSettings";
 import { DateTimeInput, WhenInput, type When } from "@/components/DateTimeInput";
@@ -341,7 +341,7 @@ const SubgoalItem = ({
               {sg.private && (
                 <Lock size={10} className="inline -mt-0.5 mr-1.5 text-zinc-600" aria-label="Only you can see this" />
               )}
-              {sg.text}
+              <RichText text={sg.text} inlineOnly />
             </span>
           )}
 
@@ -1400,6 +1400,8 @@ export const GoalDetailModal = ({
                           descriptionCancelled.current = true;
                           setDescription(goal.description ?? "");
                           setEditingDescription(false);
+                        } else {
+                          continueList(e, setDescription);
                         }
                       }}
                       onBlur={() => {
@@ -1409,6 +1411,7 @@ export const GoalDetailModal = ({
                       }}
                       className="w-full bg-black border border-zinc-800 px-3 py-2.5 text-sm text-zinc-300 outline-none focus:border-emerald-500/50 resize-y min-h-[6rem] font-mono placeholder:text-zinc-700"
                     />
+                    <p className="text-[10px] text-zinc-600 font-mono">{FORMAT_HINT}</p>
                     <button
                       onClick={() => {
                         setEditingDescription(false);
@@ -1420,15 +1423,15 @@ export const GoalDetailModal = ({
                     </button>
                   </div>
                 ) : goal.description ? (
-                  <p
+                  <div
                     onClick={startEditingDescription}
-                    className={`text-sm text-zinc-500 leading-relaxed p-3 bg-zinc-900/30 border border-zinc-800 group whitespace-pre-wrap ${
-                      isAdmin ? "cursor-pointer hover:border-zinc-700 hover:text-zinc-400 transition-colors" : ""
+                    className={`relative text-sm text-zinc-400 leading-relaxed p-3 pr-6 bg-zinc-900/30 border border-zinc-800 group ${
+                      isAdmin ? "cursor-pointer hover:border-zinc-700 transition-colors" : ""
                     }`}
                   >
-                    <LinkifiedText text={goal.description} />
-                    {isAdmin && <Pencil size={10} className="inline ml-2 opacity-0 group-hover:opacity-100 text-emerald-400 transition-opacity" />}
-                  </p>
+                    <RichText text={goal.description} />
+                    {isAdmin && <Pencil size={10} className="absolute top-3 right-2.5 opacity-0 group-hover:opacity-100 text-emerald-400 transition-opacity" />}
+                  </div>
                 ) : isAdmin ? (
                   <button
                     onClick={startEditingDescription}

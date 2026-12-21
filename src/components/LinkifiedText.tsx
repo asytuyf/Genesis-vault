@@ -8,7 +8,7 @@ import { cleanLink } from "@/lib/goals";
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
 
 /** Punctuation that ends a sentence, not the address: "see example.com." */
-function trimTrailing(raw: string): string {
+export function trimTrailing(raw: string): string {
   let text = raw;
   for (;;) {
     const last = text.slice(-1);

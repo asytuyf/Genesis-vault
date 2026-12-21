@@ -5,6 +5,7 @@ import { Tag, Clock, Activity, Hash, Box, Trash2, Plus, Terminal, ListChecks, Ti
 import { AddGoalForm } from "@/components/AddGoalForm";
 import { GoalDetailModal } from "@/components/GoalDetailModal";
 import { GoalBoard } from "@/components/GoalBoard";
+import { RichText } from "@/components/RichText";
 import {
   type Goal, type GoalOp, type SubGoal,
   DONE_TTL_MS, activeSubgoals, withoutPrivateSubs, withoutSubLinks, formatClock, formatCountdown, subCountdown, timerEndsAt, timerRemaining, timerRunning,
@@ -117,9 +118,9 @@ const GoalItem = ({ g, isAdmin, nukeGoal, setSelectedId }: GoalItemProps) => {
       </div>
 
       {isAdmin && g.description && (
-        <p className="text-sm text-zinc-600 mb-6 line-clamp-2 leading-relaxed">
-          {g.description}
-        </p>
+        <div className="text-sm text-zinc-600 mb-6 leading-relaxed max-h-[3.25em] overflow-hidden">
+          <RichText text={g.description} />
+        </div>
       )}
 
       {g.deadline && (

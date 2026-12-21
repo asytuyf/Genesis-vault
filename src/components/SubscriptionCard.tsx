@@ -11,6 +11,7 @@ import {
 } from "@/lib/money";
 import { brandLook, tint } from "@/lib/brands";
 import { BrandIcon } from "@/components/BrandIcon";
+import { RichText } from "@/components/RichText";
 
 const TONES = {
   plain: "border-zinc-800 bg-zinc-900/60 text-zinc-400",
@@ -103,12 +104,12 @@ export function SubscriptionCard({
       </div>
 
       {e.notes && (
-        <p
-          className="text-[12px] leading-relaxed text-zinc-400 whitespace-pre-line wrap-break-word border-l-2 pl-3"
+        <div
+          className="text-[12px] leading-relaxed text-zinc-400 border-l-2 pl-3"
           style={{ borderColor: tint(color, 0.45) }}
         >
-          {e.notes}
-        </p>
+          <RichText text={e.notes} />
+        </div>
       )}
 
       <div className="flex flex-wrap items-center gap-x-1 mt-auto pt-2 -mx-2 -mb-1 border-t border-zinc-900">

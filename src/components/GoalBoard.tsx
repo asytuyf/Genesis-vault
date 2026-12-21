@@ -1,6 +1,7 @@
 "use client";
 import { motion } from "framer-motion";
 import { Plane, Tag, Lock, ChevronRight } from "lucide-react";
+import { RichText } from "@/components/RichText";
 import {
   type Goal, type GoalOp, type SubGoal,
   formatClock, lateText, subCountdown, timerRemaining, timerRunning, toggleSubDone,
@@ -140,7 +141,7 @@ export const GoalBoard = ({ goals, isAdmin, onOps, onOpen }: GoalBoardProps) => 
 
                         <div className="min-w-0 py-1">
                           <div className={`text-sm font-mono break-words leading-snug ${sg.active ? "text-zinc-100" : "text-zinc-400"}`}>
-                            {sg.text}
+                            <RichText text={sg.text} inlineOnly />
                           </div>
                           {/* on phones the due time sits under the text */}
                           {when && (
