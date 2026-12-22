@@ -21,6 +21,25 @@ const SEEDS: Expense[] = [
     url: 'https://wolt.com',
     notes: 'Wolt+ in Luxembourg. Saved €51.46 with it by 17 Dec 2026.',
   },
+  {
+    id: 'tec-express',
+    name: 'TEC Express',
+    // Price not known yet: edit it on the page.
+    amount: 0,
+    currency: 'EUR',
+    cycle: 'yearly',
+    anchor: '2027-03-28',
+    category: 'transport',
+    status: 'active',
+    url: 'https://eshop.letec.be',
+    notes: [
+      '**MOBIB card:** 308602 1000 0280 6184 5',
+      '- Card expires 23/02/2030',
+      '- EXPRESS 12 months 18-24, valid 29/03/2026 to 28/03/2027',
+      '- Renew at eshop.letec.be',
+      '- Price not known yet, €0 is a placeholder',
+    ].join('\n'),
+  },
 ];
 const SEEDED_KEY = 'money_expenses_seeded';
 
