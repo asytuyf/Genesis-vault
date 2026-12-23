@@ -44,11 +44,21 @@ export function AppResume() {
 
   useEffect(() => {
     if (!isStandalone()) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ path: pathname + window.location.search, at: Date.now() }));
-    } catch {
-      // Private mode or full storage: nothing to remember with.
-    }
+    const save = () => {
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ path: pathname + window.location.search, at: Date.now() }));
+      } catch {
+        // Private mode or full storage: nothing to remember with.
+      }
+    };
+    save();
+    // Again on the way out: the open goal is in the address too, and it
+    // changes without the page changing.
+    const onHide = () => {
+      if (document.visibilityState === "hidden") save();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
   }, [pathname]);
 
   return null;

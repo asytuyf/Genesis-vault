@@ -16,6 +16,8 @@ import { useLocalReminders } from "@/lib/useLocalReminders";
 import { SortableList, useSortableItem } from "@/components/Sortable";
 import { ensurePush } from "@/lib/push";
 import { isPageKey } from "@/lib/keys";
+import { goalHref, opensElsewhere } from "@/lib/goalUrl";
+import { useGoalUrl } from "@/lib/useGoalUrl";
 
 const BASE_TITLE = "GOALS";
 
@@ -27,10 +29,10 @@ interface GoalItemProps {
   g: Goal;
   isAdmin: boolean;
   nukeGoal: (id: string) => void;
-  setSelectedId: (id: string) => void;
+  onOpen: (id: string) => void;
 }
 
-const GoalItem = ({ g, isAdmin, nukeGoal, setSelectedId }: GoalItemProps) => {
+const GoalItem = ({ g, isAdmin, nukeGoal, onOpen }: GoalItemProps) => {
   const { handle, setNodeRef, style, isDragging, enabled: canDrag } = useSortableItem(g.id);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -53,7 +55,7 @@ const GoalItem = ({ g, isAdmin, nukeGoal, setSelectedId }: GoalItemProps) => {
       ref={setNodeRef}
       style={style}
       {...handle}
-      onClick={() => setSelectedId(g.id)}
+      onClick={() => onOpen(g.id)}
       className={`group bg-[#0a0a0a] border p-8 transition-colors shadow-xl relative overflow-hidden cursor-pointer ${
         isDragging ? "border-emerald-500 shadow-2xl shadow-black/60" : ""
       } ${
@@ -91,7 +93,7 @@ const GoalItem = ({ g, isAdmin, nukeGoal, setSelectedId }: GoalItemProps) => {
         {overdue.length > 0 && (
           <div
             title={`Overdue: ${overdue.map((s) => s.text).join(", ")}`}
-            className="inline-flex flex-none items-center gap-1.5 px-2 py-0.5 -rotate-2 bg-orange-300/[0.07] text-orange-200/70 border border-orange-300/20 rounded-full text-[10px] font-bold lowercase tracking-wider"
+            className="relative z-20 inline-flex flex-none items-center gap-1.5 px-2 py-0.5 -rotate-2 bg-orange-300/[0.07] text-orange-200/70 border border-orange-300/20 rounded-full text-[10px] font-bold lowercase tracking-wider"
           >
             <Snail size={11} />
             {overdue.length > 1 ? `${overdue.length} running late` : "running late"}
@@ -100,7 +102,7 @@ const GoalItem = ({ g, isAdmin, nukeGoal, setSelectedId }: GoalItemProps) => {
         {g.private && (
           <div
             title="Only visible with the admin key"
-            className="inline-flex flex-none items-center gap-1.5 px-2 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-500 text-[10px] font-black uppercase tracking-widest"
+            className="relative z-20 inline-flex flex-none items-center gap-1.5 px-2 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-500 text-[10px] font-black uppercase tracking-widest"
           >
             <Lock size={10} />
             Private
@@ -113,12 +115,31 @@ const GoalItem = ({ g, isAdmin, nukeGoal, setSelectedId }: GoalItemProps) => {
 
       <div className="mb-4">
         <h3 className="text-xl md:text-2xl font-bold uppercase tracking-tight text-zinc-100 group-hover:text-white transition-colors leading-tight break-words">
-          {g.task}
+          {/* A real link stretched over the whole card, so it can be opened in a
+              new tab or copied. A plain click still opens the goal in place.
+              It lets go while the card is dragged: the click that ends a drag
+              would otherwise follow it. */}
+          <a
+            href={goalHref(g.id)}
+            draggable={false}
+            onClick={(e) => {
+              if (opensElsewhere(e)) e.stopPropagation();
+              else e.preventDefault();
+            }}
+            // Enter opens the link; on the card itself it picks the card up.
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.stopPropagation();
+            }}
+            className={`after:absolute after:inset-0 after:z-10 after:content-[''] ${isDragging ? "pointer-events-none" : ""}`}
+          >
+            {g.task}
+          </a>
         </h3>
       </div>
 
       {isAdmin && g.description && (
-        <div className="text-sm text-zinc-600 mb-6 leading-relaxed max-h-[3.25em] overflow-hidden">
+        // Links in the description sit above the card's own.
+        <div className="text-sm text-zinc-600 mb-6 leading-relaxed max-h-[3.25em] overflow-hidden [&_a]:relative [&_a]:z-20">
           <RichText text={g.description} />
         </div>
       )}
@@ -233,10 +254,9 @@ export default function DirectiveLog() {
   const [password, setPassword] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [isAddGoalModalOpen, setIsAddGoalModalOpen] = useState(false);
-  // A tapped reminder lands here as /goals?goal=<id>.
-  const [selectedId, setSelectedId] = useState<string | null>(() =>
-    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("goal")
-  );
+  // The open goal lives in the address: /goals?goal=<id>. A tapped reminder
+  // lands here the same way.
+  const { goalId: selectedId, todoId, openGoal, openTodo, closeGoal } = useGoalUrl();
   const [, forceUpdate] = useState(0);
   const [sortBy, setSortBy] = useState<"custom" | "newest">("custom");
   // Cards, or every goal's to-dos on one departures board. Remembered per device.
@@ -286,21 +306,15 @@ export default function DirectiveLog() {
   }, []);
 
   // With the page already open, a tapped reminder arrives as an event from the
-  // service worker instead. The ?goal= that opened the page is tidied away.
+  // service worker instead.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.has("goal")) {
-      params.delete("goal");
-      const rest = params.toString();
-      window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
-    }
     const onOpen = (event: Event) => {
       const id = (event as CustomEvent<string>).detail;
-      if (typeof id === "string") setSelectedId(id);
+      if (typeof id === "string") openGoal(id);
     };
     window.addEventListener("open-goal", onOpen);
     return () => window.removeEventListener("open-goal", onOpen);
-  }, []);
+  }, [openGoal]);
 
   useLocalReminders(goals, isAdmin);
 
@@ -475,7 +489,7 @@ export default function DirectiveLog() {
 
   const nukeGoal = (idToDelete: string) => {
     if (!isAdmin) return;
-    if (selectedId === idToDelete) setSelectedId(null);
+    if (selectedId === idToDelete) closeGoal();
     queueOps([{ type: "remove", id: idToDelete }]);
   };
 
@@ -606,7 +620,9 @@ export default function DirectiveLog() {
             syncState={syncState}
             onOps={handleOps}
             onRetrySync={retrySync}
-            onClose={() => setSelectedId(null)}
+            onClose={closeGoal}
+            todoId={todoId}
+            onOpenTodo={openTodo}
           />
         )}
       </AnimatePresence>
@@ -637,7 +653,7 @@ export default function DirectiveLog() {
           </div>
         </div>
       ) : view === "board" ? (
-        <GoalBoard goals={sortedGoals} isAdmin={isAdmin} onOps={handleOps} onOpen={setSelectedId} />
+        <GoalBoard goals={sortedGoals} isAdmin={isAdmin} onOps={handleOps} onOpen={openGoal} />
       ) : (
         <SortableList
           ids={sortedGoals.map((g) => g.id)}
@@ -652,7 +668,7 @@ export default function DirectiveLog() {
                 g={g}
                 isAdmin={isAdmin}
                 nukeGoal={nukeGoal}
-                setSelectedId={setSelectedId}
+                onOpen={openGoal}
               />
             ))}
           </div>

@@ -79,6 +79,8 @@ const clearBtn =
 
 // --- one to-do --------------------------------------------------------------
 
+const hoursText = (minutes?: number) => (typeof minutes === "number" ? String(+(minutes / 60).toFixed(2)) : "");
+
 interface SubgoalItemProps {
   sg: SubGoal;
   isAdmin: boolean;
@@ -103,7 +105,7 @@ const SubgoalItem = ({
   /** How many tabs the browser stopped on the last "Open all". */
   const [blockedTabs, setBlockedTabs] = useState(0);
   /** The reminder box, in hours: "" is no reminder. */
-  const [remindDraft, setRemindDraft] = useState("");
+  const [remindDraft, setRemindDraft] = useState(() => hoursText(sg.remind));
 
   const running = timerRunning(sg.timer);
   const finished = timerFinished(sg.timer);
@@ -188,8 +190,6 @@ const SubgoalItem = ({
     }
     return { ...next, remindSince: new Date().toISOString() };
   };
-
-  const hoursText = (minutes?: number) => (typeof minutes === "number" ? String(+(minutes / 60).toFixed(2)) : "");
 
   /** Minutes for what is typed in hours ("1", "0.5", ".25", "2,5"), or null when it is not a number. */
   const draftMinutes = (() => {
@@ -281,6 +281,7 @@ const SubgoalItem = ({
   return (
     <li
       ref={setNodeRef}
+      data-todo={sg.id}
       style={style}
       {...rowHandle}
       className={`group relative border transition-colors ${
@@ -742,6 +743,9 @@ interface GoalDetailModalProps {
   onOps: (ops: GoalOp[]) => void;
   onRetrySync: () => void;
   onClose: () => void;
+  /** The to-do whose options are open. It is part of the page's address. */
+  todoId: string | null;
+  onOpenTodo: (id: string | null) => void;
   /** Every goal on the page, for moving a to-do from this one to another. */
   goals?: Goal[];
 }
@@ -758,9 +762,12 @@ interface Notice {
 }
 
 export const GoalDetailModal = ({
-  goal, isAdmin, adminKey, syncState, onOps, onRetrySync, onClose, goals = [],
+  goal, isAdmin, adminKey, syncState, onOps, onRetrySync, onClose, todoId, onOpenTodo, goals = [],
 }: GoalDetailModalProps) => {
-  const [tab, setTab] = useState<"tasks" | "done" | "info">("tasks");
+  const [tab, setTab] = useState<"tasks" | "done" | "info">(() =>
+    // A link to a to-do that has been ticked off since opens where it went.
+    goal.subgoals?.some((sg) => sg.id === todoId && sg.completed) ? "done" : "tasks"
+  );
   const all = useMemo(() => goal.subgoals ?? [], [goal.subgoals]);
   // The working list holds what is still to do; finished ones move next door.
   const subgoals = useMemo(() => all.filter((sg) => !sg.completed), [all]);
@@ -771,7 +778,13 @@ export const GoalDetailModal = ({
 
 
   const [newSubgoal, setNewSubgoal] = useState("");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  // Opened by a link to one to-do: bring it into view, once.
+  const linkedTodo = useRef(todoId);
+  useEffect(() => {
+    if (!linkedTodo.current) return;
+    document.querySelector(`[data-todo="${CSS.escape(linkedTodo.current)}"]`)?.scrollIntoView({ block: "center" });
+  }, []);
 
   const [title, setTitle] = useState(goal.task);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -917,7 +930,7 @@ export const GoalDetailModal = ({
   const removeSubgoal = (subId: string) => {
     if (!isAdmin) return;
     const sub = all.find((sg) => sg.id === subId);
-    setExpandedId(null);
+    onOpenTodo(null);
     onOps([{ type: "subRemove", id: goal.id, subId }]);
     if (sub) {
       setNotice({
@@ -948,7 +961,7 @@ export const GoalDetailModal = ({
   const moveSubgoal = (sub: SubGoal, target: Goal) => {
     if (!isAdmin) return;
     setMovingId(null);
-    setExpandedId(null);
+    onOpenTodo(null);
     // Added to the new goal before it leaves this one, in the same save, and
     // put at the top of its list there: it is what you are thinking about now.
     // Naming only this one keeps the rest of that list in its own order.
@@ -1244,8 +1257,8 @@ export const GoalDetailModal = ({
                         key={sg.id}
                         sg={sg}
                         isAdmin={isAdmin}
-                        expanded={expandedId === sg.id}
-                        onToggleExpanded={() => setExpandedId((cur) => (cur === sg.id ? null : sg.id))}
+                        expanded={todoId === sg.id}
+                        onToggleExpanded={() => onOpenTodo(todoId === sg.id ? null : sg.id)}
                         onChange={changeSubgoal}
                         onRemove={() => removeSubgoal(sg.id)}
                       />

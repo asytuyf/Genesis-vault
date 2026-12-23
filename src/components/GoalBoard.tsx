@@ -6,6 +6,7 @@ import {
   type Goal, type GoalOp, type SubGoal,
   formatClock, lateText, subCountdown, timerRemaining, timerRunning, toggleSubDone,
 } from "@/lib/goals";
+import { goalHref, opensElsewhere } from "@/lib/goalUrl";
 
 // The goals as an airport departures board: each goal is a flight, its open
 // to-dos are the rows under it. Same idea as the board on the study page, kept
@@ -92,8 +93,13 @@ export const GoalBoard = ({ goals, isAdmin, onOps, onOpen }: GoalBoardProps) => 
               className="border-b border-zinc-900 last:border-b-0"
             >
               {/* the flight: one goal */}
-              <button
-                onClick={() => onOpen(g.id)}
+              <a
+                href={goalHref(g.id)}
+                onClick={(e) => {
+                  if (opensElsewhere(e)) return;
+                  e.preventDefault();
+                  onOpen(g.id);
+                }}
                 className="w-full flex items-center gap-3 px-4 md:px-6 py-3 bg-zinc-900/30 hover:bg-zinc-900/60 transition-colors text-left group"
               >
                 <span className="font-mono font-bold text-yellow-400 text-sm shrink-0">{flightCode(g.id)}</span>
@@ -108,7 +114,7 @@ export const GoalBoard = ({ goals, isAdmin, onOps, onOpen }: GoalBoardProps) => 
                   {subs.length ? `${done}/${subs.length}` : ""}
                 </span>
                 <ChevronRight size={14} className="text-zinc-700 group-hover:text-yellow-400 transition-colors shrink-0" />
-              </button>
+              </a>
 
               {/* its open to-dos */}
               {open.length === 0 ? (
