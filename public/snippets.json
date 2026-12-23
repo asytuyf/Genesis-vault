@@ -110,7 +110,7 @@
   {
     "cmd": "option + P (Mac) / alt + P (Windows)",
     "cat": "ClaudeAI",
-    "desc": "Switches the model in Claude Code while you're typing, without losing your prompt. On Mac, the terminal needs Option set as Meta.",
+    "desc": "Switches the model in Claude Code while you're typing, without losing your prompt.",
     "date": "2026-12-23"
   }
 ]
