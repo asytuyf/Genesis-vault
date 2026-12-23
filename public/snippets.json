@@ -106,5 +106,11 @@
     "cat": "Windows",
     "desc": "Opens the wallpaper picker to change your desktop wallpaper (Seelen UI on Windows).",
     "date": "2026-12-14"
+  },
+  {
+    "cmd": "option + P (Mac) / alt + P (Windows)",
+    "cat": "ClaudeAI",
+    "desc": "Switches the model in Claude Code while you're typing, without losing your prompt. On Mac, the terminal needs Option set as Meta.",
+    "date": "2026-12-23"
   }
 ]
